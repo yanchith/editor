@@ -39,6 +39,8 @@ Other:
 - Add a leading descriptory comment in the the config templates.
 - open_file has been renamed to open_file_or_directory for better discoverability
 - Make the initial window size smaller: 1600x1200. This will be configurable.
+- On Windows, we now use a newer DPI-aware API, meaning you can change your DPI scaling
+  or plug/unplug monitors on the fly and everything should stay good.
 
 alpha 0.0.3
 -----------

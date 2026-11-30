@@ -142,8 +142,9 @@ main                              C:\Users\yanchith\workspace\editor\src\main.ja
 
     UINT :: u32;
 
-    GetDpiForWindow :: (hWnd: HWND) -> UINT #foreign user32;
-    WaitMessage     :: ()           -> BOOL #foreign user32;
+    SetProcessDpiAwarenessContext :: (awareness: DPI_AWARENESS_CONTEXT) -> BOOL #foreign user32; // Since Windows 10, version 1703
+    GetDpiForWindow :: (hWnd: HWND) -> UINT #foreign user32; // Since Windows 10, version 1607
+    WaitMessage     :: ()           -> BOOL #foreign user32; // Since Windows 2000 Professional
 } else #if OS == .MACOS {
     #import "POSIX";
     #import "macOS";
@@ -286,10 +287,11 @@ main :: () {
     }
     
     #if OS == .WINDOWS {
-        // Unless you call SetProcessDPIAware, GetClientRect reports sizes in scaled pixels, which is not
-        // okay, if you do your own text rendering. We could further improve this with
-        // per-monitor awareness: SetProcessDpiAwarenessContext.
-        SetProcessDPIAware();
+        // Unless you opt into DPI awareness, GetClientRect reports sizes in scaled pixels, which is not
+        // okay, if you do your own text rendering. We opt into being DPI aware per monitor (instead of just process),
+        // because otherwise the value doesn't get updated after the process starts.
+        // (SetProcessDpiAwarenessContext is old enough now to start using it.)
+        SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
     } else #if OS == .MACOS {
         // Save main thread's temporary storage, so we can set it for event_stream_callback
         // later. We know the callback runs on the main thread.
@@ -845,15 +847,13 @@ main :: () {
         }
 
         scale_factor := platform_get_window_scale_factor(window);
-        // TODO(jt): @Cleanup The way the Windows Input module handles the .QUIT event (WM_QUIT)
-        // causes the window to be destroyed before we are done with our last frame, and thus
-        // the scale_factor becomes 0. This confuses the font system inside the editor.
-        #if OS == .WINDOWS {
-            if scale_factor != 0.0 {
-                input.window_scale_factor = scale_factor;
-            }
+        if scale_factor != input.window_scale_factor {
+            renderer_update(window);
         }
 
+        input.window_scale_factor = scale_factor;
+
+        
         // modules/Input only sends modifier keys for KEYBOARD events, but we want to send them for CODEPOINT
         // events (somewhat corresponding to TEXT_INPUT). For this reason, we track the latest state here,
         // and modify it for when handling KEYBOARD.
@@ -1103,7 +1103,8 @@ platform_wait_for_events :: () {
 
 platform_get_window_scale_factor :: (window: Window.Window_Type) -> f32 {
     #if OS == .WINDOWS {
-        return cast(f32, GetDpiForWindow(window)) / 96.0;
+        dpi := GetDpiForWindow(window);
+        return cast(f32, dpi) / 96.0;
     } else #if OS == .MACOS {
         // backingScaleFactor is only tells us, if we are on a Retina display (by returning 2.0),
         // but it doesn't tell us what scaling the user has picked. Still, we can use it to
