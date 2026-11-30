@@ -34,6 +34,21 @@ Fixes:
 - Fixed applying the Caps Lock to events on macOS. Heresy.
 - Moving around compilation errors now always respects the current cursor position.
 - The gutter width now correctly scales with the monitor's DPI.
+- Hanging indentation where the hanging-causing text includes comments now works properly:
+
+```
+    if wparam { // asdf
+        asdf (should not hang)
+    }
+
+    if asdf { /*asdf*/
+        asdf (should not hang)
+    }
+
+    if asdf { /*asdf*/ asdf
+              asdf (should hang)
+    }
+```
 
 Other:
 
