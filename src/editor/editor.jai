@@ -249,14 +249,13 @@ FILE_WATCH_BLIND_WINDOW: Apollo_Time : #run milliseconds_to_apollo(250);  // The
 UNDO_AUTOFUSE_PERIOD: Apollo_Time : #run milliseconds_to_apollo(500);
 
 MULTICLICK_PERIOD :: #run milliseconds_to_apollo(400); // TODO(jt): Make this configurable. :Config
-MULTICLICK_ABORT_DISTANCE_PIXELS :: 1.0;
 
 HIGHLIGHT_CUTOFF_SIZE:   s64 : 10 << 20;
 INDENTATION_CUTOFF_SIZE: s64 : 10 << 20;
 
 INDENTATION_STEP :: 4; // Also controls tab width. TODO(jt): Make this configurable (also per project). :Config
 
-GUTTER_PIXELS :: 20.0; // TODO(jt): Make this configurable. :Config
+GUTTER_WIDTH :: 8.0; // TODO(jt): Make this configurable. :Config
 
 PANEL_SCROLL_PADDING_CELLS_X :: 5;    // TODO(jt): Make this configurable. :Config
 PANEL_SCROLL_PADDING_CELLS_Y :: 5;    // TODO(jt): Make this configurable. :Config
@@ -1155,10 +1154,12 @@ update_and_render :: (editor: *Editor, platform: Platform, renderer: Renderer, i
 
     if editor.mini_panel.open {
         mp := *editor.mini_panel;
+        
+        gutter_width := GUTTER_WIDTH * input.window_scale_factor;
 
         mp_h := (MINI_PANEL_LINES + 1) * cell_h;
-        mp_x0 := GUTTER_PIXELS;
-        mp_x1 := window_w - GUTTER_PIXELS;
+        mp_x0 := gutter_width;
+        mp_x1 := window_w - gutter_width;
         mp_y := max(window_h - mp_h, 0);
         mp_rect: Rect = { mp_x0, mp_y, mp_x1, window_h };
 
@@ -1270,10 +1271,11 @@ update_and_render :: (editor: *Editor, platform: Platform, renderer: Renderer, i
     } else if editor.modal_interaction.open {
         mi := *editor.modal_interaction;
 
+        gutter_width := GUTTER_WIDTH * input.window_scale_factor;
         mouse := input.mouse_position;
 
-        message_line_x0 := GUTTER_PIXELS;
-        message_line_x1 := window_w - GUTTER_PIXELS;
+        message_line_x0 := gutter_width;
+        message_line_x1 := window_w - gutter_width;
         message_line_y := window_h - cell_h;
         message_line_rect: Rect = { message_line_x0, message_line_y, message_line_x1, message_line_y + cell_h };
 
@@ -1418,10 +1420,12 @@ update_and_render :: (editor: *Editor, platform: Platform, renderer: Renderer, i
 
         if editor.mini_panel.open {
             mp := *editor.mini_panel;
+            
+            gutter_width := GUTTER_WIDTH * input.window_scale_factor;
 
             mp_h := (mp.open_t.value * MINI_PANEL_LINES + 1) * cell_h;
-            mp_x0 := GUTTER_PIXELS;
-            mp_x1 := window_w - GUTTER_PIXELS;
+            mp_x0 := gutter_width;
+            mp_x1 := window_w - gutter_width;
             mp_y := max(window_h - mp_h, 0);
             draw_rect(*render_commands, mp_x0, mp_y, mp_x1, window_h, editor.theme.background_color);
 
@@ -1554,8 +1558,10 @@ update_and_render :: (editor: *Editor, platform: Platform, renderer: Renderer, i
         } else if editor.modal_interaction.open {
             mi := *editor.modal_interaction;
 
-            mi_line_x0 := GUTTER_PIXELS;
-            mi_line_x1 := window_w - GUTTER_PIXELS;
+            gutter_width := GUTTER_WIDTH * input.window_scale_factor;
+            
+            mi_line_x0 := gutter_width;
+            mi_line_x1 := window_w - gutter_width;
             mi_line_y := window_h - cell_h;
             draw_rect(*render_commands, mi_line_x0, mi_line_y, mi_line_x1, window_h, editor.theme.background_color);
 
@@ -1613,9 +1619,11 @@ update_and_render :: (editor: *Editor, platform: Platform, renderer: Renderer, i
                                        .[], invert_ranges,
                                        binary = false);
         } else {
+            gutter_width := GUTTER_WIDTH * input.window_scale_factor;
+            
             message_line_y := window_h - cell_h;
-            message_line_x0 := GUTTER_PIXELS;
-            message_line_x1 := window_w - GUTTER_PIXELS;
+            message_line_x0 := gutter_width;
+            message_line_x1 := window_w - gutter_width;
 
             draw_rect(*render_commands, message_line_x0, message_line_y, window_w, window_h, editor.theme.background_color);
 
@@ -2273,19 +2281,20 @@ get_panel_rect :: (editor: Editor, panel_index: s64) -> Rect, content_rect: Rect
     window_w := cast(f32, editor.input_state.window_size.x);
     window_h := cast(f32, editor.input_state.window_size.y);
     cell_h := editor.font.line_height_in_pixels;
+    gutter_width := GUTTER_WIDTH * editor.input_state.window_scale_factor;
 
     panel_x: f32 = 0.0;
-    panel_content_x: f32 = GUTTER_PIXELS;
+    panel_content_x: f32 = gutter_width;
     if editor.active_view != .FULL && editor.right_view_panel_index == panel_index {
         panel_x = window_w * 0.5;
-        panel_content_x = window_w * 0.5 + GUTTER_PIXELS;
+        panel_content_x = window_w * 0.5 + gutter_width;
     }
 
     panel_y: f32 = 0.0;
     panel_content_y: f32 = 0.0;
 
     panel_w         := ifx editor.active_view == .FULL then window_w else window_w * 0.5;
-    panel_content_w := ifx editor.active_view == .FULL then window_w - 2 * GUTTER_PIXELS else window_w * 0.5 - 2 * GUTTER_PIXELS;
+    panel_content_w := ifx editor.active_view == .FULL then window_w - 2 * gutter_width else window_w * 0.5 - 2 * gutter_width;
 
     panel_h         := window_h - (1 + editor.mini_panel.open_t.value * MINI_PANEL_LINES) * cell_h;
     panel_content_h := window_h - (2 + editor.mini_panel.open_t.value * MINI_PANEL_LINES) * cell_h;
@@ -4596,7 +4605,7 @@ update_panel_for_mouse :: (editor: *Editor, platform: Platform, input: Input, pa
                         // scroll, and optionally the configurable horizontal padding, so that it
                         // behaves the same as if we scrolled there by moving the cursor with the
                         // keyboard.
-                        apron := (1 + PANEL_SCROLL_PADDING_CELLS_X) * cell_w + GUTTER_PIXELS;
+                        apron := (1 + PANEL_SCROLL_PADDING_CELLS_X) * cell_w + GUTTER_WIDTH * input.window_scale_factor;
 
                         line_view := text_buffer_make_view_for_line(document.buffer, view.cursors.c0.y,, temp);
 
@@ -4793,19 +4802,21 @@ update_panel :: (editor: *Editor, platform: Platform, input: Input, panel: *Pane
             if view.flags & .CLAMP_SCROLL_TO_CURSOR || view.flags & .CLAMP_SCROLL_TO_START_OF_LINE || view.flags & .CLAMP_SCROLL_TO_END_OF_LINE {
                 scroll_padding_x := min(panel_w * 0.25, cell_w * PANEL_SCROLL_PADDING_CELLS_X);
                 scroll_padding_y := min(panel_h * 0.25, cell_h * PANEL_SCROLL_PADDING_CELLS_Y);
+                
+                gutter_width := GUTTER_WIDTH * input.window_scale_factor;
 
-                viewport_rect := drect_from_point_and_size(panel.scroll.target.x + GUTTER_PIXELS, panel.scroll.target.y, panel_content_w, panel_content_h);
+                viewport_rect := drect_from_point_and_size(panel.scroll.target.x + gutter_width, panel.scroll.target.y, panel_content_w, panel_content_h);
                 scroll_to_rect: DRect;
                 if view.flags & .CLAMP_SCROLL_TO_START_OF_LINE || cursor0_line_length < panel_content_w {
-                    scroll_to_rect = drect_from_point_and_size(GUTTER_PIXELS, cursor0_position.y, cell_w, cell_h);
+                    scroll_to_rect = drect_from_point_and_size(gutter_width, cursor0_position.y, cell_w, cell_h);
                 } else if view.flags & .CLAMP_SCROLL_TO_END_OF_LINE {
-                    scroll_to_rect = drect_from_point_and_size(GUTTER_PIXELS + cursor0_line_length, cursor0_position.y, cell_w, cell_h);
+                    scroll_to_rect = drect_from_point_and_size(gutter_width + cursor0_line_length, cursor0_position.y, cell_w, cell_h);
                 } else if cursor0_line_length < panel_content_w {
                     // If text fits, clamp to start of line even if nobody asked us to, so that we automatically scroll back to x=0
                     // after being scrolled horizontally. This happens e.g. in minipanel search.
-                    scroll_to_rect = drect_from_point_and_size(GUTTER_PIXELS, cursor0_position.y, cell_w, cell_h);
+                    scroll_to_rect = drect_from_point_and_size(gutter_width, cursor0_position.y, cell_w, cell_h);
                 } else {
-                    scroll_to_rect = drect_from_point_and_size(GUTTER_PIXELS + cursor0_position.x, cursor0_position.y, cell_w, cell_h);
+                    scroll_to_rect = drect_from_point_and_size(gutter_width + cursor0_position.x, cursor0_position.y, cell_w, cell_h);
                 }
 
                 if scroll_to_rect.x1 > viewport_rect.x1 {
@@ -4925,9 +4936,11 @@ update_panel :: (editor: *Editor, platform: Platform, input: Input, panel: *Pane
             if view.flags & .CLAMP_SCROLL_TO_ITEM_INDEX {
                 scroll_padding_x := min(panel_w * 0.25, cell_w * PANEL_SCROLL_PADDING_CELLS_X);
                 scroll_padding_y := min(panel_h * 0.25, cell_h * PANEL_SCROLL_PADDING_CELLS_Y);
+                
+                gutter_width := GUTTER_WIDTH * input.window_scale_factor;
 
-                viewport_rect := drect_from_point_and_size(panel.scroll.target.x + GUTTER_PIXELS, panel.scroll.target.y, panel_content_w, panel_content_h);
-                scroll_to_rect := drect_from_point_and_size(GUTTER_PIXELS, item_index_y, cell_w, cell_h);
+                viewport_rect := drect_from_point_and_size(panel.scroll.target.x + gutter_width, panel.scroll.target.y, panel_content_w, panel_content_h);
+                scroll_to_rect := drect_from_point_and_size(gutter_width, item_index_y, cell_w, cell_h);
 
                 if scroll_to_rect.y1 > viewport_rect.y1 {
                     target := panel.scroll.target;

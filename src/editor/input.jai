@@ -187,7 +187,9 @@ Key_State :: enum_flags u8 {
 }
 
 input_state_update_on_frame_start :: (input_state: *Input_State, input: Input) {
-    if length(input_state.mouse_position - input.mouse_position) > MULTICLICK_ABORT_DISTANCE_PIXELS * input.window_scale_factor {
+    MULTICLICK_ABORT_DISTANCE :: 1.0;
+    
+    if length(input_state.mouse_position - input.mouse_position) > MULTICLICK_ABORT_DISTANCE * input.window_scale_factor {
         input_state.mb_left_multiclicks = 0;
     }
 

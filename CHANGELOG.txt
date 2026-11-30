@@ -33,6 +33,7 @@ Fixes:
 - Fixed a crash when doing delete_backward_word on an empty document.
 - Fixed applying the Caps Lock to events on macOS. Heresy.
 - Moving around compilation errors now always respects the current cursor position.
+- The gutter width now correctly scales with the monitor's DPI.
 
 Other:
 
