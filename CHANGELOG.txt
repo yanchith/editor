@@ -14,12 +14,16 @@ New features:
 - We now prompt for confirmation when closing a modified file with close_view.
 - All unsaved documents can now be saved with the save_all_documents command.
 - We now display a preview of the currently typed keyboard shortcut, if can still match a command.
-- On Windows, we now display a confirmation dialog before quitting, if there are any modified files.
+- We now display a confirmation dialog before quitting, if there are any modified files.
+- The working directory is no longer used to look for the editor's data files. When opening from the command line,
+  you can set the working directory to whatewer you want. The open_file_or_directory command ran from
+  *scratch* or *messages* will start in the provided working directory.
 
 Speed improvements:
 
 - Fix pathologic performance of indentation scope parsing on long lines, such as minified JS or source maps.
   This also speeds up the regular usecase.
+- Fix a bug where we didn't stop watching directories for changes after the last document in that directory was closed.
 
 Fixes:
 

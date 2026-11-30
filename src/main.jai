@@ -147,7 +147,7 @@ main                              C:\Users\yanchith\workspace\editor\src\main.ja
 } else #if OS == .MACOS {
     #import "POSIX";
     #import "macOS";
-    
+
     // :ModifiedAppKitModule
     //
     // We needed to expose some additional things from AppKit. For this, we had to copy
@@ -191,8 +191,6 @@ IRect   :: Editor.IRect;
 
 MAX_LOGFILES :: 10;
 
-// :OperatingSystemSpecificHacks
-//
 // For file watching on macOS, we have a #c_call callback, but we want it to use the main
 // thread's temporary storage. Fortunately, we know the callback is called from the main thread.
 #if OS == .MACOS {
@@ -220,60 +218,82 @@ main :: () {
     context.logger_data      = *logger_data;
     context.assertion_failed = assertion_failed;
 
-    // The default is to have these things next to the executable, but that doesn't always fly,
-    // so they are sometimes overriden.
-    data_path   := "./data";
-    log_path    := "./logs";
-    config_path := ".";
+    data_path:   string;
+    log_path:    string;
+    config_path: string;
 
+    // In the asset detection below, we are not relying on our working directory on purpose,
+    // as that can be overriden. Search steps:
+    //   1) Portable distribution
+    //   2) Running from build directory
+    //   3) Running from macOS bundle
+    {
+        ASSET_DIRS :: string.["config_templates", "fonts"];
+
+        exe_path := System.get_path_of_running_executable(,, temp); // Always allocates in temp, context override is just futureproofing.
+        exe_dir  := String.path_strip_filename(exe_path);
+
+        assets_present := true;
+        for ASSET_DIRS {
+            asset_dir := String.path_join(exe_dir, "data", it,, temp);
+            if !File_Utilities.is_directory(asset_dir) {
+                assets_present = false;
+                break;
+            }
+        }
+        
+        if assets_present {
+            // Portable distribution scenario
+            data_path   = String.path_join(exe_dir, "data"); // :Malloc
+            log_path    = String.path_join(exe_dir, "logs"); // :Malloc
+            config_path = copy_string(exe_dir);              // :Malloc
+        } else {
+            parent_dir := String.path_strip_filename(String.slice(exe_dir, 0, exe_dir.count - 1));
+            
+            parent_assets_present := true;
+            for ASSET_DIRS {
+                asset_dir := String.path_join(parent_dir, "data", it,, temp);
+                if !File_Utilities.is_directory(asset_dir) {
+                    parent_assets_present = false;
+                    break;
+                }
+            }
+            
+            if parent_assets_present {
+                // Build directory scenario
+                data_path   = String.path_join(parent_dir, "data"); // :Malloc
+                log_path    = String.path_join(parent_dir, "logs"); // :Malloc
+                config_path = copy_string(parent_dir);              // :Malloc
+            } else {
+                #if OS == .MACOS {
+                    resources_dir := String.path_join(parent_dir, "Resources"); // :Malloc
+                    if File_Utilities.is_directory(resources_dir) {
+                        // App bundle scenario
+                        home_dir := to_string(getenv("HOME"),, temp);
+                        
+                        data_path   = resources_dir;
+                        log_path    = sprint("%/Library/Logs/Editor", home_dir);                // :Malloc
+                        config_path = sprint("%/Library/Application Support/Editor", home_dir); // :Malloc
+                    }
+                }
+            }
+        }
+    }
+    
+    if !data_path {
+        print("Failed to find data directories. Exiting...\n");
+        exit(1);
+    }
+    
     #if OS == .WINDOWS {
-        // :OperatingSystemSpecificHacks
-        //
         // Unless you call SetProcessDPIAware, GetClientRect reports sizes in scaled pixels, which is not
         // okay, if you do your own text rendering. We could further improve this with
         // per-monitor awareness: SetProcessDpiAwarenessContext.
         SetProcessDPIAware();
     } else #if OS == .MACOS {
-        // :OperatingSystemSpecificHacks
-        //
         // Save main thread's temporary storage, so we can set it for event_stream_callback
         // later. We know the callback runs on the main thread.
         main_thread_temporary_storage = context.temporary_storage;
-
-        // :OperatingSystemSpecificHacks
-        //
-        // Working directory on macOS is weird. If you start from console, it respects the
-        // current console working directory. If you click on the executable, it starts in the
-        // user's HOME. We support running from console, running from .app, or running as a bare executable
-        // (with the same directory structure as when running from console).
-        //
-        if File_Utilities.is_directory("./data/fonts") {
-            // Running from console, nothing to do.
-        } else {
-            exe_file := System.get_path_of_running_executable();
-            exe_dir  := String.path_strip_filename(exe_file);
-            app_dir  := String.path_strip_filename(String.slice(exe_dir, 0, exe_dir.count - 1));
-
-            resources_dir := String.path_join(app_dir, "Resources"); // :Malloc
-
-            if File_Utilities.is_directory(resources_dir) {
-                // Running from an app bundle. Adjust paths.
-                HOME :: "HOME";
-                home_dir := to_string(getenv(HOME),, temp);
-
-                data_path   = resources_dir;
-                log_path    = sprint("%/Library/Logs/Editor", home_dir);                // :Malloc
-                config_path = sprint("%/Library/Application Support/Editor", home_dir); // :Malloc
-
-                // Since we just set all paths to something absolute, we might as well set our working directory
-                // to home, so file search starts on a friendlier path.
-                set_working_directory(home_dir);
-            } else {
-                // Running from a raw executable.
-                // Hopefully we will find our resources in our new working directory.
-                set_working_directory(exe_dir);
-            }
-        }
     }
 
     // Create a log file for the current session.
@@ -294,6 +314,15 @@ main :: () {
         );
 
         logger_data.log_file = File.file_open(log_filename, for_writing = true);
+    }
+    
+    #if OS == .MACOS {
+        // App bundles have a working directory of '/'. Set it to something friendlier.
+        wd := get_working_directory();
+        if wd == "/" {
+            home_dir := to_string(getenv("HOME"),, temp);
+            set_working_directory(home_dir);
+        }
     }
 
     log("Editor version %.%.%, built on %.", VERSION_MAJOR, VERSION_MINOR, VERSION_PATCH, BUILD_TIMESTAMP);
@@ -357,7 +386,7 @@ main :: () {
 
     window := Window.create_window(1600, 1000, "editor");
     platform_state.window = window;
-    
+
     renderer_init(window);
 
     platform: Editor.Platform;
@@ -535,13 +564,13 @@ main :: () {
         compare_file_infos :: (a: Editor.File_Info, b: Editor.File_Info) -> s64 {
             return compare_strings(a.absolute_path, b.absolute_path);
         }
-        
+
         Visit_Files_Userdata :: struct {
             file_infos: [..] Editor.File_Info;
             list_directories: bool;
             ignore_directories: [] string;
         }
-        
+
         userdata: Visit_Files_Userdata;
         userdata.list_directories   = list_directories;
         userdata.ignore_directories = ignore_directories;
@@ -555,13 +584,13 @@ main :: () {
                         visit_info.descend_into_directory = false;
                         return;
                     }
-                    
+
                     if !userdata.list_directories {
                         return;
                     }
                 }
             }
-            
+
             file_info := array_add(*userdata.file_infos);
             file_info.name          = copy_string(visit_info.short_name);
             file_info.absolute_path = copy_string(visit_info.full_name);
@@ -642,6 +671,8 @@ main :: () {
             watched_directory.info = info;
 
             issue_one_read(watched_directory.info);
+            
+            return true;
         } else #if OS == .MACOS {
             for platform_state.watched_directories {
                 if it.path == path {
@@ -650,7 +681,7 @@ main :: () {
                 }
             }
 
-            log("Creating and starting event stream for path: %", path);
+            log("Creating and starting event stream for watching path: %", path);
 
             paths_to_watch: CFArrayRef;
             {
@@ -679,7 +710,9 @@ main :: () {
     }
     // WARNING: Do not override context allocator here when calling. Resources for watching are
     // allocated with a general-purpose allocator here for now.
-    platform.unwatch_directory = (path: string) {
+    platform.unwatch_directory = (_path: string) {
+        path := String.trim_right(_path, "/");
+        
         #if OS == .WINDOWS {
             for platform_state.watched_directories {
                 log("Cancelling overlapped IO and releasing resources for watching path: %", path);
@@ -715,16 +748,30 @@ main :: () {
     platform.set_clipboard_text = (text: string) {
         Clipboard.os_clipboard_set_text(text);
     }
-    
+
     platform.show_confirm_dialog = (title: string, text: string) -> bool {
         #if OS == .WINDOWS {
-            result := MessageBoxW(platform_state.window, utf8_to_wide(text,, temp), utf8_to_wide(title,, temp),
-                                  MB_OKCANCEL | MB_ICONEXCLAMATION | MB_TASKMODAL | MB_SETFOREGROUND | MB_TOPMOST);
+            wtext  := utf8_to_wide(text,, temp);
+            wtitle := utf8_to_wide(title,, temp);
+            result := MessageBoxW(platform_state.window, wtext, wtitle,  MB_OKCANCEL | MB_ICONEXCLAMATION);
+
             return result == IDOK;
         } else #if OS == .MACOS {
-            // TODO(jt): Actually show the confirm dialog.
-            return true;
+            alert: *NSAlert = objc_new(NSAlert);
+            defer release(alert);
+            
+            NSAlert.setAlertStyle(alert, .NSAlertStyleWarning);
+            NSAlert.setMessageText(alert, NSString.getTempString(title));
+            NSAlert.setInformativeText(alert, NSString.getTempString(text));
+            NSAlert.addButtonWithTitle(alert, "Ok");
+            NSAlert.addButtonWithTitle(alert, "Cancel");
+            
+            result := NSAlert.runModal(alert);
+            
+            return result == NSAlertFirstButtonReturn;
         }
+        
+        return true;
     }
 
     renderer: Editor.Renderer;
@@ -774,7 +821,7 @@ main :: () {
         // input.previous_frame_time_scale got written on the previous frame.
 
         profiler_start_frame("frame");
-        
+
         input.quit = false;
 
         time_of_frame_start := current_time_monotonic();
@@ -885,7 +932,7 @@ main :: () {
                                     Window.toggle_fullscreen(window, platform_state.fullscreen, *platform_state.saved_window_info);
                                 }
                             }
-                            
+
                             k := cast(u32, Editor.Key.F11);
                             array_add(*input_events, { .KEY, flags, modifiers, k, k });
                         }
@@ -1007,12 +1054,12 @@ main :: () {
 
 Platform_State :: struct {
     window: Window.Window_Type;
-    
+
     #if OS == .WINDOWS {
         fullscreen: bool;
         saved_window_info: Window.Saved_Window_Info; // Used to restore window to previous size after returning from fullscreen.
     }
-    
+
     watched_directory_changes: [..] Editor.Watched_Directory_Change; // :Malloc
     watched_directories:       [..] Watched_Directory;               // :Malloc
 
@@ -1169,7 +1216,7 @@ platform_process_watched_directory_changes :: () {
                 if flags & .MODIFIED && File_Utilities.is_directory(full_path) {
                     // TODO(jt): @Audit From modules/File_Watcher:
                     //
-                    // Window's doesn't seem to issue the right events when things are renamed or moved.
+                    // Windows doesn't seem to issue the right events when things are renamed or moved.
                     // Instead it issues a "MODIFIED" event for the parent directory that the change occurred in.
                     flags |= .NEED_FULL_CHILDREN_SCAN;
                 }

@@ -10,27 +10,13 @@ TODO(jt): Known serious bugs:
 - Windows: Renderer stutter when we start animating after a period of inactivity.
 - Sticky cursor maybe shouldn't be active if we are selecting? It sometimes causes us to select more than we want to.
 - Indenting after 'if wParam {  // We are being activated.' is incorrectly HANGING. Ignore comments.
+- On macOS, we can't list the contents of '/'
 
 TODO(jt): HMN Beta Week feedback:
 
-- Do a confirmation prompt warning about modified files when people try to exit. (Windows done, still need to do macOS)
-- Make it possible to open in a directory from the command line. This should probably open
-  a directory lister on top of the welcome message.
-- Allow people to configure the size of the window: maximized/fullscreen/XDIMxYDIM.
-- Support line wrapping.
-- Color of modeline vs active modeline and gutter width customizability.
-  Maybe let's get all visual tweaks from config? Even themes?
-- Make it possible to change the color of the text line in the minipanel.
-- Show a short description of commands in show_commands.
-- Missing features (some of this is already on our roadmap): more point/mark, kill ring, rectangle kill/yank, macros, (project) regexp search/replace, multiple cursors.
-- Missing features: Creating files and directories in directory listers. Renaming files and directories. Moving files and directories.
 - Bug/Missing feature: execute arbitrary bash in compile_*. Can we at least support this on Unix? Windows might be tricky.
-- Missing features: compile_project (taking the build command from editor.projectconfig). Once we have this, we can maybe remove compile_in_project_or_directory and just keep compile_in_directory.
-- Navigate around compilation messages from the other panel. Maybe we should support "other panel" navigation in general.
-- Improve message translation part of the platform layer: It should be possible to create
-  keybinds such as C-: (which is C-S-; on the US keyboard) or C-S-à (C-S-z in bepo layout),
-  support AltGr key, etc.
-- C-<space> doesn't work in the bepo layout?
+- Missing features: Creating files and directories in directory listers. Renaming files and directories. Moving files and directories.
+- Allow people to configure the size of the window: maximized/fullscreen/XDIMxYDIM.
 
 TODO(jt): Roadmap:
 
@@ -127,6 +113,10 @@ TODO(jt): Roadmap:
 - [ ] Linux build
 - [ ] Load System fonts
 - [ ] Multiple Cursors
+- [ ] Line wrapping
+- [ ] Rectangle selection, kill/yank, insert
+- [ ] Regexp search/replace
+- [ ] Fix message translation. Handle arbitrary keyboard layouts (like bepo), AltGr, correctly translate as though alt/shift were not pressed, etc.
 - [ ] Language: HLSL
 - [ ] Language: Slang
 - [ ] Language: WGSL
@@ -145,6 +135,8 @@ TODO(jt): Roadmap:
 - [ ] Emacs-like kill ring
 - [ ] Render subtle symbols for whitespace characters (space, tab, cr, lf)
 - [ ] Support for dropping files into the window
+- [ ] Move most of :Config tagged things into editor.config.
+- [ ] Move themes into editor.config.
 - [ ] OPEN_CONFIG_FILE and OPEN_CONFIG_DIRECTORY commands.
 - [ ] Pretty things: blinking cursor, cursor trail, round corners for cursor&selection, scrollbars...
 - [ ] Flash pasted text
@@ -152,12 +144,14 @@ TODO(jt): Roadmap:
 - [ ] Writing CRLF and CRLF navigation (cursor movement should skip over the CRLF as a whole). Consider supporting mixed line endings.
 - [ ] Special rendering for CRLF in documents with mixed line endings. Bare CR still gets ugly replacement-char rendering.
 - [ ] Configurable limits: max_filesize_to_open, max_filesize_to_watch (unless we make speed improvements), max_filesize_to_presume_utf8
+- [ ] Other panel navigation for documents, *compilation*, maybe listing?
+- [ ] describe_command
 
 ... after beta ...
 
+- [ ] Proper projects: editor.projectconfig, build command (which if we have, we can remove compile_in_project_or_directory), search ignore list, (regex) find/replace.
 - [ ] 4coder-like poor man's hex mode - substitute binary for escaped hex codes (e.g. 255 -> /ff) during layout and position calculation.
 - [ ] Hex mode view
-- [ ] Proper projects: project config, compilations, search ignore list, find/replace.
 - [ ] if (0) and #if 0 produce desaturated syntax highlighting
 - [ ] Get rid of FreeType without compromising quality (kb_text_shape + Slug)
 - [ ] Version control view (Git only?, via plugin interface?)
