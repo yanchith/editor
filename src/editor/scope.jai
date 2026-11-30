@@ -231,17 +231,17 @@ _update_scopes :: (document: *Document, indentation_pairs: [] Paren_Pair,
 
     for :text_buffer_temp_lines line_text, line_index: document.buffer {
         char_index := 0;
-        
+
         for byte_index: 0..line_text.count - 1 {
             defer {
                 char_index += cast(s64, is_utf8_char_boundary(line_text[byte_index]));
             }
-            
+
             if !inside_char && !inside_single_line_string && !inside_multi_line_string {
                 #if line_comment.count {
                     if inside_block_comment == 0 {
                         if String.begins_with(slice(line_text, byte_index), line_comment) {
-                            break; // Skip this line entirely.
+                            break; // Skip this line entirely
                         }
                     }
                 }
@@ -251,15 +251,15 @@ _update_scopes :: (document: *Document, indentation_pairs: [] Paren_Pair,
                         if String.begins_with(slice(line_text, byte_index), block_comment_start) {
                             inside_block_comment += 1;
 
-                            byte_index += block_comment_start.count - 1; // Advance over the block comment start.
+                            byte_index += block_comment_start.count - 1; // Advance over the block comment start
                             continue;
                         }
                     } else {
                         if inside_block_comment == 0 {
                             if String.begins_with(slice(line_text, byte_index), block_comment_start) {
-                                inside_block_comment += 1;
+                                inside_block_comment = 1;
 
-                                byte_index += block_comment_start.count - 1; // Advance over the block comment start.
+                                byte_index += block_comment_start.count - 1; // Advance over the block comment start
                                 continue;
                             }
                         }
@@ -273,14 +273,16 @@ _update_scopes :: (document: *Document, indentation_pairs: [] Paren_Pair,
                             inside_block_comment = 0;
                         }
 
-                        byte_index += block_comment_end.count - 1; // Advance over the block comment end.
+                        byte_index += block_comment_end.count - 1; // Advance over the block comment end
                         continue;
                     }
                 }
             }
 
-            if inside_block_comment > 0 {
-                continue;
+            #if block_comment_start.count && block_comment_end.count {
+                if inside_block_comment > 0 {
+                    continue;
+                }
             }
 
             #if char.count {
@@ -373,28 +375,74 @@ _update_scopes :: (document: *Document, indentation_pairs: [] Paren_Pair,
                         }
                     }
 
+                    hanging_inside_block_comment := 0;
+                    hanging_byte_index           := S64_MAX;
                     for byte_index + 1..line_text.count - 1 {
-                        /*
-                        TODO(jt): @Bug We should handle the following cases here:
+                        // The comment-skipping code here handles the following cases:
+                        // 
+                        // if wparam { // asdf
+                        //     asdf (should not hang)
+                        // }
+                        //
+                        // if asdf { /*asdf*/
+                        //     asdf (should not hang)
+                        // }
+                        //
+                        // if asdf { /*asdf*/ asdf
+                        //           asdf (should hang)
+                        // }
                         
-                        if wparam { // asdf
-                            asdf (should not hang)
+                        #if block_comment_start.count && block_comment_end.count {
+                            #if line_comment.count {
+                                if hanging_inside_block_comment == 0 {
+                                    if String.begins_with(slice(line_text, it), line_comment) {
+                                        break; // Skip hanging detection on this line
+                                    }
+                                }
+                            }
+
+                            #if block_comments_can_nest {
+                                if String.begins_with(slice(line_text, it), block_comment_start) {
+                                    hanging_inside_block_comment += 1;
+                                    hanging_byte_index = min(hanging_byte_index, it);
+
+                                    it += block_comment_start.count - 1; // Advance over block comment start
+                                    continue;
+                                }
+                            } else {
+                                if hanging_inside_block_comment == 0 {
+                                    if String.begins_with(slice(line_text, it), block_comment_start) {
+                                        hanging_inside_block_comment = 1;
+                                        hanging_byte_index = min(hanging_byte_index, it);
+                                        
+                                        it += block_comment_start.count - 1; // Advance over block comment start
+                                        continue;
+                                    }
+                                }
+                            }
+
+                            if String.begins_with(slice(line_text, it), block_comment_end) {
+                                #if block_comments_can_nest {
+                                    hanging_inside_block_comment -= 1;
+                                    hanging_inside_block_comment = max(inside_block_comment, 0);
+                                } else {
+                                    hanging_inside_block_comment = 0;
+                                }
+                                hanging_byte_index = min(hanging_byte_index, it);
+
+                                it += block_comment_end.count - 1; // Advance over block comment end
+                                continue;
+                            }
+
+                            if hanging_inside_block_comment {
+                                continue;
+                            }
                         }
 
-                        if asdf { /*asdf*/
-                            asdf (should not hang)
-                        }
-                        
-                        if asdf { /*asdf*/ asdf
-                                  asdf (should hang)
-                        }
-                        */
-                        
-                        // TODO(jt): @Speed We could SIMD this.
                         if !String.is_any(line_text[it], String.DEFAULT_SPACES) {
                             // HANGING scopes are indented Casey-style
                             scope.indentation_flags |= .HANGING;
-                            scope.indentation_level_hanging = scope.loc0.x + it - byte_index;
+                            scope.indentation_level_hanging = scope.loc0.x + min(it, hanging_byte_index) - byte_index;
                             break;
                         }
                     }

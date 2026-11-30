@@ -83,11 +83,11 @@ for wall in &game.scene.walls {
 }
 
 if wparam { // asdf
-            asdf (should not hang)
+    asdf (should not hang)
 }
 
 if asdf { /*asdf*/
-          asdf (should not hang)
+    asdf (should not hang)
 }
 
 if asdf { /*asdf*/ asdf

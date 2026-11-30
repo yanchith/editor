@@ -8,7 +8,6 @@ TODO(jt): Known serious bugs:
 
 - Indenting large blocks of code (or entire files) takes too long. We need to do some kind of incremental/cooperative thing going.
 - Windows: Renderer stutter when we start animating after a period of inactivity.
-- Indenting after 'if wParam {  // We are being activated.' is incorrectly HANGING. See @Bug in scope.jai
 - On macOS, we can't list the contents of '/'
 
 TODO(jt): HMN Beta Week feedback:
