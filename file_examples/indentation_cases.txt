@@ -82,6 +82,18 @@ for wall in &game.scene.walls {
     )
 }
 
+if wparam { // asdf
+            asdf (should not hang)
+}
+
+if asdf { /*asdf*/
+          asdf (should not hang)
+}
+
+if asdf { /*asdf*/ asdf
+          asdf (should hang)
+}
+
 // EDGECASES from here onwards, we don't really care that much if these are not pretty
 
 {

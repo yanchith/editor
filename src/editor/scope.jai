@@ -374,6 +374,22 @@ _update_scopes :: (document: *Document, indentation_pairs: [] Paren_Pair,
                     }
 
                     for byte_index + 1..line_text.count - 1 {
+                        /*
+                        TODO(jt): @Bug We should handle the following cases here:
+                        
+                        if wparam { // asdf
+                            asdf (should not hang)
+                        }
+
+                        if asdf { /*asdf*/
+                            asdf (should not hang)
+                        }
+                        
+                        if asdf { /*asdf*/ asdf
+                                  asdf (should hang)
+                        }
+                        */
+                        
                         // TODO(jt): @Speed We could SIMD this.
                         if !String.is_any(line_text[it], String.DEFAULT_SPACES) {
                             // HANGING scopes are indented Casey-style
