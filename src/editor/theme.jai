@@ -346,12 +346,3 @@ visual_studio_light_theme :: () -> Theme {
 
     return t;
 }
-
-#scope_file
-
-set_alpha :: (_rgba: Vector4, a: f32) -> Vector4 {
-    rgba := _rgba;
-    rgba.w = a;
-
-    return rgba;
-}

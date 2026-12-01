@@ -1484,7 +1484,7 @@ update_and_render :: (editor: *Editor, platform: Platform, renderer: Renderer, i
                                        *render_commands, *atlas_update_regions,
                                        { mp_x0, mp_y }, mp_scissor,
                                        editor.theme.text_color, editor.theme.text_variant,
-                                       .[], invert_ranges,
+                                       [], invert_ranges,
                                        binary = false);
 
             mini_viewport_y0 := mp.scroll_y.value;
@@ -1534,7 +1534,7 @@ update_and_render :: (editor: *Editor, platform: Platform, renderer: Renderer, i
                                                    *render_commands, *atlas_update_regions,
                                                    { x0, offset_y }, mp_items_scissor,
                                                    color, .REGULAR,
-                                                   .[], .[],
+                                                   [], [],
                                                    binary = false);
 
                         x0 += item.line_number_padding * cell_w;
@@ -1544,7 +1544,7 @@ update_and_render :: (editor: *Editor, platform: Platform, renderer: Renderer, i
                                               *render_commands, *atlas_update_regions,
                                               { x0, offset_y }, mp_items_scissor,
                                               color, .REGULAR,
-                                              .[], invert_ranges,
+                                              [], invert_ranges,
                                               binary = cast(bool, item.flags & .BINARY));
                 }
 
@@ -1611,7 +1611,7 @@ update_and_render :: (editor: *Editor, platform: Platform, renderer: Renderer, i
                                        *render_commands, *atlas_update_regions,
                                        offset, scissor,
                                        editor.theme.text_color, .REGULAR,
-                                       .[], invert_ranges,
+                                       [], invert_ranges,
                                        binary = false);
         } else {
             gutter_width := GUTTER_WIDTH * input.window_scale_factor;
@@ -1631,7 +1631,7 @@ update_and_render :: (editor: *Editor, platform: Platform, renderer: Renderer, i
                                            *render_commands, *atlas_update_regions,
                                            offset, scissor,
                                            editor.theme.text_color, .REGULAR,
-                                           .[], .[],
+                                           [], [],
                                            binary = false);
             } else {
                 // TODO(jt): @Cleanup This is a little ugly. Panel key map takes precedence, and only one of the others
@@ -1661,7 +1661,7 @@ update_and_render :: (editor: *Editor, platform: Platform, renderer: Renderer, i
                                                *render_commands, *atlas_update_regions,
                                                offset, scissor,
                                                editor.theme.text_color, .REGULAR,
-                                               .[], .[],
+                                               [], [],
                                                binary = false);
                 }
             }
@@ -1685,7 +1685,7 @@ update_and_render :: (editor: *Editor, platform: Platform, renderer: Renderer, i
                                            *render_commands, *atlas_update_regions,
                                            { 0, 0 }, { 0, 0, window_w, window_h },
                                            { 1, 1, 1, 1 }, .REGULAR,
-                                           .[], .[],
+                                           [], [],
                                            binary = false);
 
                 atlas_w := cast(f32, editor.font.glyph_atlas_width_in_pixels);
@@ -1732,7 +1732,7 @@ update_and_render :: (editor: *Editor, platform: Platform, renderer: Renderer, i
                                                *render_commands, *atlas_update_regions,
                                                { 0, 0 }, { 0, 0, window_w, window_h },
                                                { 1, 1, 1, 1 }, .REGULAR,
-                                               .[], .[],
+                                               [], [],
                                                binary = false);
                 }
 
@@ -1754,7 +1754,7 @@ update_and_render :: (editor: *Editor, platform: Platform, renderer: Renderer, i
                                                *render_commands, *atlas_update_regions,
                                                { 0, y }, { 0, 0, window_w, window_h },
                                                { 1, 1, 1, 1 }, .REGULAR,
-                                               .[], .[],
+                                               [], [],
                                                binary = false);
 
                     arena_max_size := ifx editor.debug_view == .MEMORY_ABSOLUTE then cast(f32, Arena_Size.LARGE) else cast(f32, total);
@@ -1787,7 +1787,7 @@ update_and_render :: (editor: *Editor, platform: Platform, renderer: Renderer, i
                                                *render_commands, *atlas_update_regions,
                                                { 0, y }, { 0, 0, window_w, window_h },
                                                { 1, 1, 1, 1 }, .REGULAR,
-                                               .[], .[],
+                                               [], [],
                                                binary = false);
 
                     arena_max_size := ifx editor.debug_view == .MEMORY_ABSOLUTE then cast(f32, Arena_Size.LARGE) else cast(f32, total);
@@ -1820,7 +1820,7 @@ update_and_render :: (editor: *Editor, platform: Platform, renderer: Renderer, i
                                            *render_commands, *atlas_update_regions,
                                            { 0, 0 }, { 0, 0, window_w, window_h },
                                            { 1, 1, 1, 1 }, .REGULAR,
-                                           .[], .[],
+                                           [], [],
                                            binary = false);
 
                 state := *editor.debug_view_state._frame_profile;
@@ -1895,7 +1895,7 @@ update_and_render :: (editor: *Editor, platform: Platform, renderer: Renderer, i
                                                    *render_commands, *atlas_update_regions,
                                                    { 0, bar_y + EXCEEDING_BAR_HEIGHT }, { 0, 0, window_w, window_h },
                                                    { 1, 1, 1, 1 }, .REGULAR,
-                                                   .[], .[],
+                                                   [], [],
                                                    binary = false);
 
                         for zone, zone_index: profile.zones {
@@ -1911,7 +1911,7 @@ update_and_render :: (editor: *Editor, platform: Platform, renderer: Renderer, i
                                                        *render_commands, *atlas_update_regions,
                                                        { 0, y }, { 0, 0, window_w, window_h },
                                                        { 1, 1, 1, 1 }, .REGULAR,
-                                                       .[], .[],
+                                                       [], [],
                                                        binary = false);
 
                             draw_rect(*render_commands, 0, y, window_w, y + 1, { 0.2, 0.2, 0.2, 1 });
@@ -1922,7 +1922,7 @@ update_and_render :: (editor: *Editor, platform: Platform, renderer: Renderer, i
                                                *render_commands, *atlas_update_regions,
                                                { 0, 3 * cell_h }, { 0, 0, window_w, window_h },
                                                { 1, 1, 1, 1 }, .REGULAR,
-                                               .[], .[],
+                                               [], [],
                                                binary = false);
                 }
             }
@@ -1933,7 +1933,7 @@ update_and_render :: (editor: *Editor, platform: Platform, renderer: Renderer, i
                                            *render_commands, *atlas_update_regions,
                                            { 0, 0 }, { 0, 0, window_w, window_h },
                                            { 1, 1, 1, 1 }, .REGULAR,
-                                           .[], .[],
+                                           [], [],
                                            binary = false);
 
 
@@ -5369,7 +5369,7 @@ draw_panel :: (editor: *Editor, input: Input, render_commands: *[..] Render_Comm
                                            render_commands, atlas_update_regions,
                                            modeline_offset, modeline_rect,
                                            editor.theme.system_text_color, .REGULAR,
-                                           .[], .[],
+                                           [], [],
                                            binary = false);
             }
         }
@@ -5434,14 +5434,24 @@ draw_panel :: (editor: *Editor, input: Input, render_commands: *[..] Render_Comm
                         color   = editor.theme.directory_item_text_color_marked;
                         variant = editor.theme.directory_item_text_variant_marked;
                     }
+                    
+                    left_part  := item.text;
+                    right_part := tprint("% %", temp_right_pad(tprint_size(item.size), 10), ifx item.is_directory then "directory" else "         ");
+                    // right_part := ifx item.is_directory then "directory " else temp_right_pad(tprint_size(item.size), 10);
 
-                    s := tprint("%  %  %", ifx item.is_directory "directory" else "         ", temp_right_pad(tprint_size(item.size), 10), item.text);
-                    _font_layout_and_draw_text(*editor.font, s,
+                    _font_layout_and_draw_text(*editor.font, left_part,
                                                render_commands, atlas_update_regions,
                                                offset, scissor,
                                                color, variant,
-                                               .[], invert_ranges,
+                                               [], invert_ranges,
                                                binary = false);
+                    _font_layout_and_draw_text(*editor.font, right_part,
+                                               render_commands, atlas_update_regions,
+                                               { panel_content_x + panel_content_w - 20 * cell_w, offset.y }, scissor,
+                                               ifx it == view.item_index then color else set_alpha(color, 0.5), variant,
+                                               [], invert_ranges,
+                                               binary = false);
+                                               
                 }
             }
 
@@ -5471,14 +5481,14 @@ draw_panel :: (editor: *Editor, input: Input, render_commands: *[..] Render_Comm
                 left_part  := tprint("%        Directory  %", temp_right_pad("", MARGIN), directory_name);
                 right_part := tprint("%\% L%", percent, item_index + 1);
 
-                padding := cast(s64, round(panel_w / cell_w)) - 1 /*format spaces*/ - count_utf8_chars(left_part) - MARGIN;
+                padding := cast(s64, floor(panel_w / cell_w)) - 1 /*format spaces*/ - count_utf8_chars(left_part) - MARGIN;
                 s := tprint("% %", left_part, temp_left_pad(right_part, padding));
 
                 _font_layout_and_draw_text(*editor.font, s,
                                            render_commands, atlas_update_regions,
                                            modeline_offset, modeline_rect,
                                            editor.theme.system_text_color, .REGULAR,
-                                           .[], .[],
+                                           [], [],
                                            binary = false);
             }
         }
@@ -5596,14 +5606,14 @@ Paren_Pair :: struct {
     open:  u32;
     close: u32;
 }
-
-TEXT_INDENTATION_PAREN_PAIRS: [] Paren_Pair = .[
+                             
+TEXT_INDENTATION_PAREN_PAIRS :: Paren_Pair.[
     { #char "{", #char "}" },
     { #char "(", #char ")" },
     { #char "[", #char "]" },
 ];
 
-TEXT_SURROUND_PAREN_PAIRS: [] Paren_Pair = .[
+TEXT_SURROUND_PAREN_PAIRS :: Paren_Pair.[
     { #char "{", #char "}" },
     { #char "(", #char ")" },
     { #char "[", #char "]" },
@@ -6013,7 +6023,7 @@ refresh_directory :: (platform: Platform, directory: *Directory) {
         parent_dir.is_directory = true;
     }
 
-    file_list := platform.list_directory(directory.backing_directory_path, recursive = false, list_files = true, list_directories = true, ignore_directories = .[],, temp);
+    file_list := platform.list_directory(directory.backing_directory_path, recursive = false, list_files = true, list_directories = true, ignore_directories = [],, temp);
     for file_list {
         s := "";
         if it.name.count {

@@ -80,6 +80,13 @@ adjust_value :: (rgb: Vector3, multiplier: f32) -> Vector3 {
     return hsv_to_rgb(hsv);
 }
 
+set_alpha :: (_rgba: Vector4, a: f32) -> Vector4 {
+    rgba := _rgba;
+    rgba.w = a;
+
+    return rgba;
+}
+
 // Takes RGB color (where each channel is [0, 1]) and produces HSV color (where hue, saturation and
 // value are [0, 1]). Hue is in circle parameter space instead of degrees.
 rgb_to_hsv :: (rgb: Vector3) -> Vector3 {
