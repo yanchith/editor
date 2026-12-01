@@ -175,7 +175,7 @@ gap_buffer_make_view :: (gb: Gap_Buffer, index: s64, count: s64, force_allocate 
     assert(index + count <= gb.count);
 
     if index >= gb.count {
-        return .[];
+        return [];
     }
 
     if index + count <= gb.gap_index {

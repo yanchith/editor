@@ -18,7 +18,7 @@ LANG_CSHARP_CHAR               :: "'";
 LANG_CSHARP_SINGLE_LINE_STRING :: "\"";
 LANG_CSHARP_MULTI_LINE_STRING  :: "";
 
-LANG_CSHARP_SURROUND_PAREN_PAIRS: [] Paren_Pair = .[
+LANG_CSHARP_SURROUND_PAREN_PAIRS :: Paren_Pair.[
     { #char "{", #char "}" },
     { #char "(", #char ")" },
     { #char "[", #char "]" },
@@ -26,7 +26,7 @@ LANG_CSHARP_SURROUND_PAREN_PAIRS: [] Paren_Pair = .[
     { #char "'", #char "'" },
 ];
 
-LANG_CSHARP_INDENTATION_PAREN_PAIRS: [] Paren_Pair = .[
+LANG_CSHARP_INDENTATION_PAREN_PAIRS :: Paren_Pair.[
     { #char "{", #char "}" },
     { #char "(", #char ")" },
     { #char "[", #char "]" },

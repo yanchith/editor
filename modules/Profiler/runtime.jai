@@ -135,7 +135,7 @@ profiler_get_zones :: (sort_mode: Sort_Mode) -> [] Profiler_Zone, [] string {
 
         return zones, zone_labels;
     } else {
-        return .[], .[];
+        return [], [];
     }
 }
 

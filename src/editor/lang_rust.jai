@@ -15,14 +15,14 @@ LANG_RUST_CHAR               :: "'";
 LANG_RUST_SINGLE_LINE_STRING :: "\"";
 LANG_RUST_MULTI_LINE_STRING  :: "\"";
 
-LANG_RUST_SURROUND_PAREN_PAIRS: [] Paren_Pair = .[
+LANG_RUST_SURROUND_PAREN_PAIRS :: Paren_Pair.[
     { #char "{", #char "}" },
     { #char "(", #char ")" },
     { #char "[", #char "]" },
     { #char "\"", #char "\"" },
 ];
 
-LANG_RUST_INDENTATION_PAREN_PAIRS: [] Paren_Pair = .[
+LANG_RUST_INDENTATION_PAREN_PAIRS :: Paren_Pair.[
     { #char "{", #char "}" },
     { #char "(", #char ")" },
     { #char "[", #char "]" },

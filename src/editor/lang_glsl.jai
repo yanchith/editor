@@ -15,13 +15,13 @@ LANG_GLSL_CHAR               :: "";
 LANG_GLSL_SINGLE_LINE_STRING :: "";
 LANG_GLSL_MULTI_LINE_STRING  :: "";
 
-LANG_GLSL_SURROUND_PAREN_PAIRS: [] Paren_Pair = .[
+LANG_GLSL_SURROUND_PAREN_PAIRS :: Paren_Pair.[
     { #char "{", #char "}" },
     { #char "(", #char ")" },
     { #char "[", #char "]" },
 ];
 
-LANG_GLSL_INDENTATION_PAREN_PAIRS: [] Paren_Pair = .[
+LANG_GLSL_INDENTATION_PAREN_PAIRS :: Paren_Pair.[
     { #char "{", #char "}" },
     { #char "(", #char ")" },
     { #char "[", #char "]" },

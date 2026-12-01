@@ -7,14 +7,14 @@ LANG_JAI_CHAR               :: "";
 LANG_JAI_SINGLE_LINE_STRING :: "\"";
 LANG_JAI_MULTI_LINE_STRING  :: "";
 
-LANG_JAI_SURROUND_PAREN_PAIRS: [] Paren_Pair = .[
+LANG_JAI_SURROUND_PAREN_PAIRS :: Paren_Pair.[
     { #char "{", #char "}" },
     { #char "(", #char ")" },
     { #char "[", #char "]" },
     { #char "\"", #char "\"" },
 ];
 
-LANG_JAI_INDENTATION_PAREN_PAIRS: [] Paren_Pair = .[
+LANG_JAI_INDENTATION_PAREN_PAIRS :: Paren_Pair.[
     { #char "{", #char "}" },
     { #char "(", #char ")" },
     { #char "[", #char "]" },

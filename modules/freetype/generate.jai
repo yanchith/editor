@@ -98,8 +98,8 @@ generate_bindings :: (args: [] string) -> bool {
             }
 
             // Create universal binaries out of the two arch builds:
-            run_or_exit(.["lipo", "-create", dynamic_x64_path, dynamic_arm64_path, "-output", tprint("%/freetype.dylib", lib_directory)], "");
-            run_or_exit(.["lipo", "-create", static_x64_path,  static_arm64_path,  "-output", tprint("%/freetype.a",     lib_directory)], "");
+            run_or_exit(["lipo", "-create", dynamic_x64_path, dynamic_arm64_path, "-output", tprint("%/freetype.dylib", lib_directory)], "");
+            run_or_exit(["lipo", "-create", static_x64_path,  static_arm64_path,  "-output", tprint("%/freetype.a",     lib_directory)], "");
         } else {
             minimum_os_version: Build_Options.Os_Version;
             success := compile_freetype_variant(os_target, cpu_target, minimum_os_version, lib_directory, compile_debug = compile_debug);

@@ -151,7 +151,7 @@ hsv_to_rgb :: (hsv: Vector3) -> Vector3 {
 // Also see:
 // - https://medium.com/@tomforsyth/the-srgb-learning-curve-773b7f68cf7a
 // - https://www.shadertoy.com/view/lsd3zN
-D3DX_SRGBTable: [256] u32 : .[
+D3DX_SRGBTable: [256] u32 : [
     0x00000000,0x399f22b4,0x3a1f22b4,0x3a6eb40e,0x3a9f22b4,0x3ac6eb61,0x3aeeb40e,0x3b0b3e5d,
     0x3b1f22b4,0x3b33070b,0x3b46eb61,0x3b5b518d,0x3b70f18d,0x3b83e1c6,0x3b8fe616,0x3b9c87fd,
     0x3ba9c9b7,0x3bb7ad6f,0x3bc63549,0x3bd56361,0x3be539c1,0x3bf5ba70,0x3c0373b5,0x3c0c6152,

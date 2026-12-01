@@ -26,7 +26,7 @@ LANG_C_CHAR               :: "'";
 LANG_C_SINGLE_LINE_STRING :: "\"";
 LANG_C_MULTI_LINE_STRING  :: "";
 
-LANG_C_SURROUND_PAREN_PAIRS: [] Paren_Pair = .[
+LANG_C_SURROUND_PAREN_PAIRS :: Paren_Pair.[
     { #char "{", #char "}" },
     { #char "(", #char ")" },
     { #char "[", #char "]" },
@@ -34,7 +34,7 @@ LANG_C_SURROUND_PAREN_PAIRS: [] Paren_Pair = .[
     { #char "'", #char "'" },
 ];
 
-LANG_C_INDENTATION_PAREN_PAIRS: [] Paren_Pair = .[
+LANG_C_INDENTATION_PAREN_PAIRS :: Paren_Pair.[
     { #char "{", #char "}" },
     { #char "(", #char ")" },
     { #char "[", #char "]" },

@@ -1871,13 +1871,13 @@ text_buffer_expand_selection :: (buffer: Text_Buffer, cursors: *Text_Cursors, sa
     
     matchers: [] (c: u32) -> bool;
     if same_line {
-        matchers = .[
+        matchers = [
             (c: u32) -> bool { return c == #char "_"; },
             is_punct32,
             is_nonnewline_space32,
         ];
     } else {
-        matchers = .[
+        matchers = [
             (c: u32) -> bool { return c == #char "_"; },
             is_punct32,
             is_nonnewline_space32,

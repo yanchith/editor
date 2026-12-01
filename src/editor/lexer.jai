@@ -284,10 +284,10 @@ u8x16 :: struct {
     array: [16] u8 #align 16;
 }
 
-sx16 := u8x16.{ .[S, S, S, S, S, S, S, S, S, S, S, S, S, S, S, S] };
-tx16 := u8x16.{ .[T, T, T, T, T, T, T, T, T, T, T, T, T, T, T, T] };
-rx16 := u8x16.{ .[R, R, R, R, R, R, R, R, R, R, R, R, R, R, R, R] };
-nx16 := u8x16.{ .[N, N, N, N, N, N, N, N, N, N, N, N, N, N, N, N] };
+sx16 := u8x16.{ [S, S, S, S, S, S, S, S, S, S, S, S, S, S, S, S] };
+tx16 := u8x16.{ [T, T, T, T, T, T, T, T, T, T, T, T, T, T, T, T] };
+rx16 := u8x16.{ [R, R, R, R, R, R, R, R, R, R, R, R, R, R, R, R] };
+nx16 := u8x16.{ [N, N, N, N, N, N, N, N, N, N, N, N, N, N, N, N] };
 
 make_lut :: (bytes: [] u8) -> string {
     sb: String_Builder;
