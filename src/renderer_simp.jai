@@ -378,7 +378,7 @@ void main () {
     }
 
     f_color = v_color;
-    f_blend = vec4(coverage, 1.0);
+    f_blend = vec4(coverage * v_color.a, 1.0);
 }
 #endif
 END
