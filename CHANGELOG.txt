@@ -18,6 +18,7 @@ New features:
 - The working directory is no longer used to look for the editor's data files. When opening from the command line,
   you can set the working directory to whatewer you want. The open_file_or_directory command ran from
   *scratch* or *messages* will start in the provided working directory.
+- Directories now display file size and type
 
 Speed improvements:
 

@@ -42,7 +42,7 @@ TODO(jt): Roadmap:
 - [X] Watch opened files for changes on disk
 - [X] Panel tiling
 - [X] FreeType subpixel rendering
-- [~] Directory Lister panel ; Needs a little more info like directory size, item type, etc.
+- [X] Directory Lister panel
 - [X] *compilation* buffer
 - [X] DIRECTORY_SEARCH
 - [X] SHOW_COMMANDS (M-x)
