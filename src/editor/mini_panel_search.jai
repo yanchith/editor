@@ -14,7 +14,7 @@ mini_panel_search_procs: Mini_Panel_Procs = {
 SEARCH_LINE_NUMBER_PADDING :: 6;
 
 Search_Userdata :: struct {
-    original_x: s64; // Not used for listings.
+    original_x: s64; // Not used for directories.
     original_y: s64;
 }
 
@@ -52,8 +52,8 @@ init :: (editor: *Editor, platform: Platform, input: Input) {
             userdata.original_x = view.cursors.c0.x;
             userdata.original_y = view.cursors.c0.y;
         }
-        case .LISTING; {
-            view := *panel.view._listing;
+        case .DIRECTORY; {
+            view := *panel.view._directory;
             userdata.original_x = 0;
             userdata.original_y = view.item_index;
         }
@@ -157,17 +157,17 @@ update :: (editor: *Editor, platform: Platform, input: Input, buffer_changed: bo
 
             }
 
-            case .LISTING; {
-                view := *panel.view._listing;
-                listing := view.listing;
+            case .DIRECTORY; {
+                view := *panel.view._directory;
+                directory := view.directory;
 
-                if listing {
+                if directory {
                     // TODO(jt): @Cleanup We call it old_cursor_y here to disambiguate from
-                    // item_index... because both a listing panel and the minipanel have them.
+                    // item_index... because both a directory panel and the minipanel have them.
                     old_cursor_y   := view.item_index;
                     new_item_index := -1;
 
-                    for listing.items {
+                    for directory.items {
                         found, found_indices := line_search(it.text, search_parts, smartcase,, temp);
                         if found {
                             found_index := found_indices[0]; // TODO(jt): @Incomplete Highlight all found parts.
@@ -241,11 +241,11 @@ update :: (editor: *Editor, platform: Platform, input: Input, buffer_changed: bo
                     view.flags |= .RECEIVED_INDIRECT_KEYBOARD_INTERACTION;
                 }
 
-                case .LISTING; {
-                    view := *panel.view._listing;
-                    listing := view.listing;
+                case .DIRECTORY; {
+                    view := *panel.view._directory;
+                    directory := view.directory;
 
-                    view.item_index = clamp(y, 0, listing.items.count);
+                    view.item_index = clamp(y, 0, directory.items.count);
 
                     view.flags |= .CLAMP_SCROLL_TO_ITEM_INDEX;
                     // TODO(jt): @Incomplete Allow the selected lister line to animate:
@@ -312,12 +312,12 @@ confirm :: (editor: *Editor, platform: Platform, input: Input) -> buffer_changed
                 }
             }
 
-            case .LISTING; {
-                view := *panel.view._listing;
-                listing := view.listing;
+            case .DIRECTORY; {
+                view := *panel.view._directory;
+                directory := view.directory;
 
-                if listing {
-                    view.item_index = clamp(y, 0, listing.items.count - 1);
+                if directory {
+                    view.item_index = clamp(y, 0, directory.items.count - 1);
                     view.flags |= .CLAMP_SCROLL_TO_ITEM_INDEX;
                 }
             }
@@ -361,12 +361,12 @@ cancel :: (editor: *Editor, platform: Platform, input: Input) {
             view.flags |= .CLAMP_SCROLL_TO_CURSOR;
         }
 
-        case .LISTING; {
-            view := *panel.view._listing;
-            listing := view.listing;
+        case .DIRECTORY; {
+            view := *panel.view._directory;
+            directory := view.directory;
 
-            if listing {
-                view.item_index = clamp(y, 0, listing.items.count);
+            if directory {
+                view.item_index = clamp(y, 0, directory.items.count);
             }
 
             view.flags |= .CLAMP_SCROLL_TO_ITEM_INDEX;

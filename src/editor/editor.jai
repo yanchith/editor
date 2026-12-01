@@ -13,7 +13,7 @@ TODO(jt): Known serious bugs:
 TODO(jt): HMN Beta Week feedback:
 
 - Bug/Missing feature: execute arbitrary bash in compile_*. Can we at least support this on Unix? Windows might be tricky.
-- Missing features: Creating files and directories in directory listers. Renaming files and directories. Moving files and directories.
+- Missing features: Creating files and directories in directory listers. Creating directories (+). Renaming files and directories (R). Moving files and directories (C).
 - Allow people to configure the size of the window: maximized/fullscreen/XDIMxYDIM.
 
 TODO(jt): Roadmap:
@@ -40,7 +40,7 @@ TODO(jt): Roadmap:
 - [X] Matching parentheses highlight
 - [X] Syntax aware indentation (C-i)
 - [X] Watch opened files for changes on disk
-- [~] Panel tiling ; Needs a few more features? 4-split/N-split, moving split boundaries
+- [X] Panel tiling
 - [X] FreeType subpixel rendering
 - [~] Directory Lister panel ; Needs a little more info like directory size, item type, etc.
 - [X] *compilation* buffer
@@ -67,7 +67,7 @@ TODO(jt): Roadmap:
 - [X] GO_TO_MATCHING_PAREN (forward/backward)? Maybe we want to go to start/end of current scope to be more flexible than Emacs?
 - [X] Sticky cursor (navigate to the end of long line, move up/down to a shorter line, move back to the long line and cursor goes to its original place)
 - [X] Reading tabs
-- [X] Writintg tabs
+- [X] Writing tabs
 - [X] Language: JAI
 - [X] Language: C
 - [~] Language: C++ ; Currently serviced by the C lexer
@@ -88,11 +88,10 @@ TODO(jt): Roadmap:
 - [X] C-u C-<space> (cursor undo)
 - [ ] M-q (reflow)
 - [ ] M-u, M-l (upcase/downcase word and move cursor)
-- [X] q to hide *compilation* or directory listing
+- [X] q to hide *compilation* or directory
 - [ ] q to hide *messages* (but we don't have a special event routing for messages and we'd like to not create one)
 - [X] C-x s save_all_documents
 - [ ] align: aligns selection on first occurence of string
-- [ ] create_directory modal interaction command (executable from anywhere we have a backing directory)
 - [ ] search_and_replace should preserve capitalization (camelCase, PamelCase, UPPER_CASE, lower_case)
 - [X] Compilation links for C# (dotnet build) and TypeScript (tsc): <filepath>(<line>,<col>)
 - [X] Mouse interaction in the mini panel (text selection, item clicking)
@@ -142,7 +141,7 @@ TODO(jt): Roadmap:
 - [ ] Writing CRLF and CRLF navigation (cursor movement should skip over the CRLF as a whole). Consider supporting mixed line endings.
 - [ ] Special rendering for CRLF in documents with mixed line endings. Bare CR still gets ugly replacement-char rendering.
 - [ ] Configurable limits: max_filesize_to_open, max_filesize_to_watch (unless we make speed improvements), max_filesize_to_presume_utf8
-- [ ] Other panel navigation for documents, *compilation*, maybe listing?
+- [ ] Other panel navigation for documents, *compilation*, maybe directory?
 - [ ] describe_command
 
 ... after beta ...
@@ -302,19 +301,19 @@ Editor :: struct {
     panel_key_map:       Key_Map(Panel_Action);
     document_key_map:    Key_Map(Document_Action);
     compilation_key_map: Key_Map(Compilation_Action);
-    listing_key_map:     Key_Map(Listing_Action);
+    directory_key_map:   Key_Map(Directory_Action);
     theme: Theme;
 
     watched_files: [..] string;
 
     //
-    // Documents and listings are referenced by panel views (possibly multiple times). When we close
+    // Documents and directories are referenced by panel views (possibly multiple times). When we close
     // a panel or switch it to a different view, the original remains. When we close/unload a
-    // document/listing, we need to go through every panel and make sure it does not reference that.
+    // document/directory, we need to go through every panel and make sure it does not reference that.
     //
-    panels:    [..] Panel;
-    documents: Bucket_Array(Document, 16);
-    listings:  Bucket_Array(Listing, 16);
+    panels:      [..] Panel;
+    documents:   Bucket_Array(Document, 16);
+    directories: Bucket_Array(Directory, 16);
 
     project_directories: [..] string;
     project_search_ignore_directories: [..] string;
@@ -426,15 +425,15 @@ Panel :: struct {
 
 View_Kind :: enum u32 {
     DOCUMENT;
-    LISTING;
+    DIRECTORY;
 }
 
 View :: struct {
     kind: View_Kind;
 
     union {
-        _document: Document_View;
-        _listing:  Listing_View;
+        _document:  Document_View;
+        _directory: Directory_View;
     }
 }
 
@@ -454,7 +453,7 @@ Document_View :: struct {
     cursor_position: Interpolation(DVector2, ROUND = false);
     cursor_color:    Interpolation(Vector4, ROUND = false);
 
-    // TODO(jt): @Cleanup Maybe some of these flags are useful to Listing_View as well, we could unify.
+    // TODO(jt): @Cleanup Maybe some of these flags are useful to directory_View as well, we could unify.
     Flags :: enum_flags u32 {
         NONE :: 0;
 
@@ -474,10 +473,10 @@ Document_View :: struct {
     }
 }
 
-Listing_View :: struct {
+Directory_View :: struct {
     flags: Flags;
 
-    listing: *Listing; // Possibly null!
+    directory: *Directory; // Possibly null!
     item_index: s64;
 
     Flags :: enum_flags u32 {
@@ -579,11 +578,9 @@ Document :: struct {
     }
 }
 
-// TODO(jt): Rename to Directory_Listing and remove kind?
-Listing :: struct {
+Directory :: struct {
     locator: Bucket_Locator;
 
-    kind: Kind;
     time_of_last_activation: Apollo_Time;
 
     arena: *Arena; // For backing_directory_path, items and item text.
@@ -592,16 +589,10 @@ Listing :: struct {
     backing_directory_path: string; // In canonical format (see canonicalize_path).
 
     items: [..] Item;
-    item_index_cold: s64; // Used to restore item_index in panel view, if the listing was in the background. Otherwise, the view's item_index takes precedence.
+    item_index_cold: s64; // Used to restore item_index in panel view, if the directory was in the background. Otherwise, the view's item_index takes precedence.
 
     // TODO(jt): @Speed @Memory Should use Bit_Array here, but I think we'd need to make our own that can resize and stuff.
     marked_items: Table(s64, void);
-
-    Kind :: enum u32 {
-        DIRECTORY;
-        // TODO(jt): Add VIEWS (unified) ... this is basically entitities.
-        // TODO(jt): Add SEARCH_RESULTS?
-    }
 
     Item :: struct {
         text: string;
@@ -816,20 +807,20 @@ init :: (editor: *Editor, platform: Platform, renderer: Renderer, input: Input) 
     editor.panel_key_map.allocator       = arena_allocator(editor.arena);
     editor.document_key_map.allocator    = arena_allocator(editor.arena);
     editor.compilation_key_map.allocator = arena_allocator(editor.arena);
-    editor.listing_key_map.allocator     = arena_allocator(editor.arena);
+    editor.directory_key_map.allocator   = arena_allocator(editor.arena);
 
     key_map_reserve(*editor.panel_key_map, 128);
     key_map_reserve(*editor.document_key_map, 128);
     key_map_reserve(*editor.compilation_key_map, 128);
-    key_map_reserve(*editor.listing_key_map, 128);
+    key_map_reserve(*editor.directory_key_map, 128);
 
     editor.theme = abulafia_theme(); // In case config doesn't load.
 
     editor.watched_files.allocator = arena_allocator(editor.arena);
 
-    editor.documents.allocator = arena_allocator(editor.arena);
-    editor.listings.allocator  = arena_allocator(editor.arena);
-    editor.panels.allocator    = arena_allocator(editor.arena);
+    editor.documents.allocator   = arena_allocator(editor.arena);
+    editor.directories.allocator = arena_allocator(editor.arena);
+    editor.panels.allocator      = arena_allocator(editor.arena);
 
     editor.project_directories.allocator               = arena_allocator(editor.arena);
     editor.project_search_ignore_directories.allocator = arena_allocator(editor.arena);
@@ -1099,8 +1090,8 @@ update_and_render :: (editor: *Editor, platform: Platform, renderer: Renderer, i
                         }
                     }
 
-                    case .LISTING; {
-                        view := *it.view._listing;
+                    case .DIRECTORY; {
+                        view := *it.view._directory;
                         if input.mouse_wheel_delta == 0 {
                             y = view.item_index;
                         } else {
@@ -1639,7 +1630,7 @@ update_and_render :: (editor: *Editor, platform: Platform, renderer: Renderer, i
             } else {
                 // TODO(jt): @Cleanup This is a little ugly. Panel key map takes precedence, and only one of the others
                 // can be active. Maybe we want some kind of layer system, where we have (Global->)Panel->Layer.
-                // Currently document, compilation and listing are all hardcoded layers.
+                // Currently document, compilation and directory are all hardcoded layers.
                 buffered_input: Shortcut;
                 if editor.panel_key_map.buffered_input.count {
                     buffered_input = editor.panel_key_map.buffered_input;
@@ -1647,8 +1638,8 @@ update_and_render :: (editor: *Editor, platform: Platform, renderer: Renderer, i
                     buffered_input = editor.document_key_map.buffered_input;
                 } else if editor.compilation_key_map.buffered_input.count {
                     buffered_input = editor.compilation_key_map.buffered_input;
-                } else if editor.listing_key_map.buffered_input.count {
-                    buffered_input = editor.listing_key_map.buffered_input;
+                } else if editor.directory_key_map.buffered_input.count {
+                    buffered_input = editor.directory_key_map.buffered_input;
                 }
                 
                 if buffered_input.count {
@@ -2076,8 +2067,8 @@ editor_log :: (editor: *Editor, format_string: string, args: ..Any, loc := #call
 
 touch_panel :: (panel: *Panel, time: Apollo_Time) {
     if #complete panel.view.kind == {
-        case .DOCUMENT;  panel.view._document.document.time_of_last_activation = time;
-        case .LISTING;   panel.view._listing.listing.time_of_last_activation = time;
+        case .DOCUMENT;   panel.view._document.document.time_of_last_activation = time;
+        case .DIRECTORY;  panel.view._directory.directory.time_of_last_activation = time;
     }
 }
 
@@ -2171,13 +2162,13 @@ find_or_add_compilation_document :: (editor: *Editor, platform: Platform, _backi
     return document, panel, panel_index;
 }
 
-// This could be called from any context (panel, document, listing, ...), but we usually
-// call it to hide *compilation*, listings, or other read-only views.
+// This could be called from any context (panel, document, directory, ...), but we usually
+// call it to hide *compilation*, directories, or other read-only views.
 hide_panel_view :: (editor: Editor, input: Input, panel: *Panel) {
     current_pointer: *void;
     if #complete panel.view.kind == {
-        case .DOCUMENT;  current_pointer = panel.view._document.document;
-        case .LISTING;   current_pointer = panel.view._listing.listing;
+        case .DOCUMENT;   current_pointer = panel.view._document.document;
+        case .DIRECTORY;  current_pointer = panel.view._directory.directory;
     }
 
     switch_to_view_kind: View_Kind;
@@ -2192,9 +2183,9 @@ hide_panel_view :: (editor: Editor, input: Input, panel: *Panel) {
         }
     }
 
-    for * editor.listings {
+    for * editor.directories {
         if it != current_pointer && it.time_of_last_activation > switch_to_view_time_of_last_activation {
-            switch_to_view_kind    = .LISTING;
+            switch_to_view_kind    = .DIRECTORY;
             switch_to_view_pointer = it;
             switch_to_view_time_of_last_activation = it.time_of_last_activation;
         }
@@ -2207,9 +2198,9 @@ hide_panel_view :: (editor: Editor, input: Input, panel: *Panel) {
                 document: *Document = switch_to_view_pointer;
                 panel_set_document(panel, editor, document);
             }
-            case .LISTING; {
-                listing: *Listing = switch_to_view_pointer;
-                panel_set_listing(panel, editor, listing);
+            case .DIRECTORY; {
+                directory: *Directory = switch_to_view_pointer;
+                panel_set_directory(panel, editor, directory);
             }
         }
 
@@ -2249,8 +2240,8 @@ get_panel_for_inactive_view :: (editor: Editor) -> *Panel, panel_index: s64 {
     return panel, index;
 }
 
-get_panel_directory :: (editor: Editor, panel: Panel) -> /* Pointing to underlying thing */ string {
-    directory: string;
+get_panel_directory_path :: (editor: Editor, panel: Panel) -> /* Pointing to underlying thing */ string {
+    directory_path: string;
 
     if #complete panel.view.kind == {
         case .DOCUMENT; {
@@ -2258,21 +2249,21 @@ get_panel_directory :: (editor: Editor, panel: Panel) -> /* Pointing to underlyi
             document := view.document;
 
             if document.backing_directory_path.count {
-                directory = document.backing_directory_path;
+                directory_path = document.backing_directory_path;
             }
         }
 
-        case .LISTING; {
-            view := *panel.view._listing;
-            listing := view.listing;
+        case .DIRECTORY; {
+            view := *panel.view._directory;
+            directory := view.directory;
 
-            if listing.backing_directory_path.count {
-                directory = listing.backing_directory_path;
+            if directory.backing_directory_path.count {
+                directory_path = directory.backing_directory_path;
             }
         }
     }
 
-    return directory;
+    return directory_path;
 }
 
 get_panel_rect :: (editor: Editor, panel_index: s64) -> Rect, content_rect: Rect {
@@ -2343,31 +2334,26 @@ get_document_name :: (editor: Editor, document: Document) -> string {
     }
 }
 
-get_listing_name :: (editor: Editor, listing: Listing) -> string {
-    if #complete listing.kind == {
-        case .DIRECTORY; {
-            name_parts := 1;
-            name       := String.path_filename(listing.backing_directory_path);
-            if name.count == 0 {
-                name = listing.backing_directory_path;
-            } else {
-                // TODO(jt): @Speed This is slow, and it doesn't help that we also call get_listing_name in a loop. Do better!
-                for editor.listings {
-                    if it.kind != .DIRECTORY          continue;
-                    if it.locator == listing.locator  continue;
-
-                    it_name, it_name_parts := path_trailing_parts(it.backing_directory_path, name_parts);
-
-                    while name != listing.backing_directory_path && it_name != it.backing_directory_path && it_name_parts == name_parts && it_name == name {
-                        name, name_parts = path_trailing_parts(listing.backing_directory_path, name_parts + 1);
-                        it_name, it_name_parts = path_trailing_parts(it.backing_directory_path, name_parts);
-                    }
-                }
+get_directory_name :: (editor: Editor, directory: Directory) -> string {
+    name_parts := 1;
+    name       := String.path_filename(directory.backing_directory_path);
+    if name.count == 0 {
+        name = directory.backing_directory_path;
+    } else {
+        // TODO(jt): @Speed This is slow, and it doesn't help that we also call get_directory_name in a loop. Do better!
+        for editor.directories {
+            if it.locator == directory.locator  continue;
+            
+            it_name, it_name_parts := path_trailing_parts(it.backing_directory_path, name_parts);
+            
+            while name != directory.backing_directory_path && it_name != it.backing_directory_path && it_name_parts == name_parts && it_name == name {
+                name, name_parts = path_trailing_parts(directory.backing_directory_path, name_parts + 1);
+                it_name, it_name_parts = path_trailing_parts(it.backing_directory_path, name_parts);
             }
-
-            return name;
         }
     }
+    
+    return name;
 }
 
 // For ease of use, the editor talks about watching individual files, but it merely means it is
@@ -3005,7 +2991,7 @@ Compilation_Action :: enum {
     DEBUG_PRINT_BYTE_AT_CURSOR;
 }
 
-Listing_Action :: enum {
+Directory_Action :: enum {
     NONE;
 
     MOVE_UP;
@@ -3112,7 +3098,7 @@ route_event_to_panel :: (editor: *Editor, event: Input_Event, platform: Platform
     if did_execute_action {
         key_map_flush(*editor.document_key_map);
         key_map_flush(*editor.compilation_key_map);
-        key_map_flush(*editor.listing_key_map);
+        key_map_flush(*editor.directory_key_map);
 
         return;
     }
@@ -3242,17 +3228,17 @@ route_event_to_panel :: (editor: *Editor, event: Input_Event, platform: Platform
             }
         }
 
-        case .LISTING; {
-            view := *panel.view._listing;
+        case .DIRECTORY; {
+            view := *panel.view._directory;
 
-            listing := view.listing;
-            if !listing {
+            directory := view.directory;
+            if !directory {
                 return;
             }
 
-            buffered, action   := key_map_input(*editor.listing_key_map, event);
+            buffered, action   := key_map_input(*editor.directory_key_map, event);
             did_buffer_event   |= buffered;
-            did_execute_action |= execute_listing_action(editor, platform, input, panel, view, listing, action);
+            did_execute_action |= execute_directory_action(editor, platform, input, panel, view, directory, action);
         }
     }
 }
@@ -3289,12 +3275,12 @@ execute_panel_action :: (editor: *Editor, platform: Platform, input: Input, pane
                             panel_init_with_document(right_panel, editor, platform, document);
                         }
                     }
-                    case .LISTING; {
-                        view := *panel.view._listing;
-                        listing := view.listing;
-                        if listing {
+                    case .DIRECTORY; {
+                        view := *panel.view._directory;
+                        directory := view.directory;
+                        if directory {
                             right_panel := array_add(*editor.panels);
-                            panel_init_with_listing(right_panel, editor, platform, listing);
+                            panel_init_with_directory(right_panel, editor, platform, directory);
                         }
                     }
                 }
@@ -4298,7 +4284,7 @@ execute_compilation_action :: (editor: *Editor, platform: Platform, input: Input
                         assert(editor.panels.count == 1);
 
                         // The panel is not actually valid, until we set a view (a document or
-                        // listing). We are going to do that soon after, in open_file.
+                        // directory). We are going to do that soon after, in open_file.
                         open_in_panel = array_add(*editor.panels);
                         panel_init(open_in_panel, editor, platform);
 
@@ -4372,15 +4358,15 @@ execute_compilation_action :: (editor: *Editor, platform: Platform, input: Input
     return true, cursor_moved, buffer_changed;
 }
 
-// Panel, view and listing correspond to each other here. Not sure if I like this amount aliasing, but eh?
-execute_listing_action :: (editor: *Editor, platform: Platform, input: Input, panel: *Panel, view: *Listing_View, listing: *Listing, action: Listing_Action) -> executed: bool {
+// Panel, view and directory correspond to each other here. Not sure if I like this amount aliasing, but eh?
+execute_directory_action :: (editor: *Editor, platform: Platform, input: Input, panel: *Panel, view: *Directory_View, directory: *Directory, action: Directory_Action) -> executed: bool {
     original_item_index := view.item_index;
 
     if #complete action == {
         case .NONE;       return false;
 
-        case .MOVE_UP;    view.item_index = clamp(view.item_index - 1, 0, listing.items.count - 1);
-        case .MOVE_DOWN;  view.item_index = clamp(view.item_index + 1, 0, listing.items.count - 1);
+        case .MOVE_UP;    view.item_index = clamp(view.item_index - 1, 0, directory.items.count - 1);
+        case .MOVE_DOWN;  view.item_index = clamp(view.item_index + 1, 0, directory.items.count - 1);
 
         case .OPEN;  #through;
         case .OPEN_IN_OTHER_PANEL; {
@@ -4391,7 +4377,7 @@ execute_listing_action :: (editor: *Editor, platform: Platform, input: Input, pa
                     assert(editor.panels.count == 1);
 
                     // The panel is not actually valid, until we set a view (a document or
-                    // listing). We are going to do that soon after, in open_file.
+                    // directory). We are going to do that soon after, in open_file.
                     open_in_panel = array_add(*editor.panels);
                     panel_init(open_in_panel, editor, platform);
 
@@ -4410,26 +4396,26 @@ execute_listing_action :: (editor: *Editor, platform: Platform, input: Input, pa
                 }
             }
 
-            item_path := listing.items[view.item_index].text;
-            full_path := String.path_join(listing.backing_directory_path, item_path, separator = "/",, temp);
+            item_path := directory.items[view.item_index].text;
+            full_path := String.path_join(directory.backing_directory_path, item_path, separator = "/",, temp);
 
             open_file(editor, platform, input, full_path, open_in_panel);
         }
 
         case .MARK_ITEM; {
-            table_add(*listing.marked_items, view.item_index, null.*);
-            view.item_index = clamp(view.item_index + 1, 0, listing.items.count - 1);
+            table_add(*directory.marked_items, view.item_index, null.*);
+            view.item_index = clamp(view.item_index + 1, 0, directory.items.count - 1);
         }
         case .UNMARK_ITEM; {
-            table_remove(*listing.marked_items, view.item_index);
-            view.item_index = clamp(view.item_index + 1, 0, listing.items.count - 1);
+            table_remove(*directory.marked_items, view.item_index);
+            view.item_index = clamp(view.item_index + 1, 0, directory.items.count - 1);
         }
 
         case .DELETE_MARKED_ITEMS; {
             // TODO(jt): We should bring up a modal interaction to confirm.
-            for listing.items {
-                if table_find(*listing.marked_items, it_index) {
-                    filename := String.path_join(listing.backing_directory_path, it.text, separator = "/",, temp);
+            for directory.items {
+                if table_find(*directory.marked_items, it_index) {
+                    filename := String.path_join(directory.backing_directory_path, it.text, separator = "/",, temp);
 
                     success  := platform.delete_file(filename);
                     if !success {
@@ -4438,17 +4424,17 @@ execute_listing_action :: (editor: *Editor, platform: Platform, input: Input, pa
                 }
             }
 
-            refresh_directory_listing(platform, listing);
+            refresh_directory(platform, directory);
         }
 
-        case .REFRESH;  refresh_directory_listing(platform, listing);
+        case .REFRESH;  refresh_directory(platform, directory);
         case .HIDE;     hide_panel_view(editor, input, panel);
 
         case .ADD_PROJECT_DIRECTORY; {
             // TODO(jt): Also guard against one project directory being a prefix of another.
-            if !array_find(editor.project_directories, listing.backing_directory_path) {
+            if !array_find(editor.project_directories, directory.backing_directory_path) {
                 // TODO(jt): @Leak Not a big problem, but still a leak.
-                project_directory := arena_push_string(editor.arena, listing.backing_directory_path);
+                project_directory := arena_push_string(editor.arena, directory.backing_directory_path);
                 array_add(*editor.project_directories, project_directory);
 
                 editor_log(editor, "Added project directory: %", project_directory);
@@ -4458,8 +4444,8 @@ execute_listing_action :: (editor: *Editor, platform: Platform, input: Input, pa
 
         }
         case .REMOVE_PROJECT_DIRECTORY; {
-            if array_unordered_remove_by_value(*editor.project_directories, listing.backing_directory_path) {
-                editor_log(editor, "Removed project_directory", listing.backing_directory_path);
+            if array_unordered_remove_by_value(*editor.project_directories, directory.backing_directory_path) {
+                editor_log(editor, "Removed project_directory", directory.backing_directory_path);
             } else {
                 editor_log(editor, "(Wasn't a project directory)");
             }
@@ -4549,9 +4535,9 @@ update_panel_for_mouse :: (editor: *Editor, platform: Platform, input: Input, pa
                     view.flags |= .CLAMP_CURSOR_TO_SCROLL;
                     view.flags |= .RECEIVED_MOUSE_INTERACTION;
                 }
-                case. LISTING; {
-                    view := *panel.view._listing;
-                    target.y = clamp(target.y, 0, cell_h * cast(f64, view.listing.items.count - 1));
+                case .DIRECTORY; {
+                    view := *panel.view._directory;
+                    target.y = clamp(target.y, 0, cell_h * cast(f64, view.directory.items.count - 1));
 
                     view.flags |= .CLAMP_ITEM_INDEX_TO_SCROLL;
                     // view.flags |= .RECEIVED_MOUSE_INTERACTION;
@@ -4695,21 +4681,21 @@ update_panel_for_mouse :: (editor: *Editor, platform: Platform, input: Input, pa
                 view.flags |= .RECEIVED_MOUSE_INTERACTION;
             }
 
-            case .LISTING; {
-                view := *panel.view._listing;
-                listing := view.listing;
+            case .DIRECTORY; {
+                view := *panel.view._directory;
+                directory := view.directory;
 
                 //
-                // Mouse selection and multiclicking in LISTING views
+                // Mouse selection and multiclicking in DIRECTORY views
                 //
                 // For selection, we allow the mouse to overshoot by clamping, but to confirm, the mouse must be in bounds.
                 //
                 row := cast(s64, floor((mouse.y + panel.scroll.value.y) / cell_h));
-                view.item_index = clamp(row, 0, listing.items.count - 1);
+                view.item_index = clamp(row, 0, directory.items.count - 1);
 
-                if row >= 0 && row < listing.items.count {
+                if row >= 0 && row < directory.items.count {
                     if editor.input_state.mb_left_multiclicks >= 2 {
-                        execute_listing_action(editor, platform, input, panel, view, listing, .OPEN);
+                        execute_directory_action(editor, platform, input, panel, view, directory, .OPEN);
                     }
                 }
 
@@ -4891,18 +4877,18 @@ update_panel :: (editor: *Editor, platform: Platform, input: Input, panel: *Pane
             view.flags &= ~.TRANSIENT;
         }
 
-        case .LISTING; {
-            view := *panel.view._listing;
-            listing := view.listing;
+        case .DIRECTORY; {
+            view := *panel.view._directory;
+            directory := view.directory;
 
-            if !listing {
+            if !directory {
                 return wants_this_frame, wants_next_frame;
             }
 
-            // Because other panels could have edited the same listing before this code runs (either this
+            // Because other panels could have edited the same directory before this code runs (either this
             // frame, if they ran before us in the loop, or in the previous frame, if they ran after), we
             // need to make sure the index is still valid.
-            view.item_index = clamp(view.item_index, 0, listing.items.count - 1);
+            view.item_index = clamp(view.item_index, 0, directory.items.count - 1);
 
             item_index_y := cast(f64, view.item_index) * cell_h;
 
@@ -5001,11 +4987,10 @@ draw_panel :: (editor: *Editor, input: Input, render_commands: *[..] Render_Comm
 
     if panel.view.kind == {
         case .DOCUMENT; {
-            view := *panel.view._document;
-
+            view     := *panel.view._document;
             document := view.document;
             if !document {
-                // TODO(jt): Draw something in empty document views?
+                // TODO(jt): Draw something in empty views?
                 return;
             }
 
@@ -5398,21 +5383,22 @@ draw_panel :: (editor: *Editor, input: Input, render_commands: *[..] Render_Comm
             }
         }
 
-        case .LISTING; {
-            view := *panel.view._listing;
+        case .DIRECTORY; {
+            view      := *panel.view._directory;
+            directory := view.directory;
+            if !directory {
+                // TODO(jt): Draw something in empty views?
+                return;
+            }
 
-            listing := view.listing;
-
-            viewport_line0 := clamp(cast(s64, floor(viewport_y0 / cell_h)), 0, listing.items.count - 1);
-            viewport_line1 := clamp(cast(s64, ceil(viewport_y1 / cell_h)), 0, listing.items.count - 1);
+            viewport_line0 := clamp(cast(s64, floor(viewport_y0 / cell_h)), 0, directory.items.count - 1);
+            viewport_line1 := clamp(cast(s64, ceil(viewport_y1 / cell_h)), 0, directory.items.count - 1);
 
             // Because we always insert parent links, there's always at least two items, but we bounds check
-            // for good measure, in case there's other kinds of listings in the future.
-            //
-            // TODO(jt): Insert a dummy "(no results)" item so we can show people?
-            if listing.items.count {
+            // for good measure.
+            if directory.items.count {
                 for viewport_line0..viewport_line1 {
-                    item := *listing.items[it];
+                    item := *directory.items[it];
 
                     line_y_world  := cast(f64, it) * cell_h;
                     line_y_screen := panel_content_y + cast(f32, line_y_world - panel.scroll.value.y);
@@ -5423,9 +5409,9 @@ draw_panel :: (editor: *Editor, input: Input, render_commands: *[..] Render_Comm
 
                     if it == view.item_index {
                         if panel_is_active {
-                            draw_rect(render_commands, line_rect_screen, editor.theme.listing_line_color);
+                            draw_rect(render_commands, line_rect_screen, editor.theme.directory_line_color);
 
-                            if editor.theme.invert_color_under_selected_listing_line {
+                            if editor.theme.invert_color_under_selected_directory_line {
                                 invert_range := array_add(*invert_ranges);
                                 invert_range.x0 = 0;
                                 invert_range.x1 = S64_MAX; // @Hack We want to invert the whole line anyway.
@@ -5436,10 +5422,10 @@ draw_panel :: (editor: *Editor, input: Input, render_commands: *[..] Render_Comm
                             right:  Rect = { r.x1 - 1, r.y0,     r.x1,     r.y1 };
                             top:    Rect = { r.x0,     r.y0,     r.x1,     r.y0 + 1 };
                             bottom: Rect = { r.x0,     r.y1 - 1, r.x1,     r.y1 };
-                            draw_rect(render_commands, left, editor.theme.listing_line_color);
-                            draw_rect(render_commands, right, editor.theme.listing_line_color);
-                            draw_rect(render_commands, top, editor.theme.listing_line_color);
-                            draw_rect(render_commands, bottom, editor.theme.listing_line_color);
+                            draw_rect(render_commands, left, editor.theme.directory_line_color);
+                            draw_rect(render_commands, right, editor.theme.directory_line_color);
+                            draw_rect(render_commands, top, editor.theme.directory_line_color);
+                            draw_rect(render_commands, bottom, editor.theme.directory_line_color);
                         }
                     }
 
@@ -5451,11 +5437,11 @@ draw_panel :: (editor: *Editor, input: Input, render_commands: *[..] Render_Comm
 
                     scissor := rect_from_point_and_size(panel_content_x, 0.0, panel_content_w, panel_h);
 
-                    color   := editor.theme.listing_item_text_color;
-                    variant := editor.theme.listing_item_text_variant;
-                    if table_find(*listing.marked_items, it) {
-                        color   = editor.theme.listing_item_text_color_marked;
-                        variant = editor.theme.listing_item_text_variant_marked;
+                    color   := editor.theme.directory_item_text_color;
+                    variant := editor.theme.directory_item_text_variant;
+                    if table_find(*directory.marked_items, it) {
+                        color   = editor.theme.directory_item_text_color_marked;
+                        variant = editor.theme.directory_item_text_variant_marked;
                     }
 
                     _font_layout_and_draw_text(*editor.font, item.text,
@@ -5482,15 +5468,15 @@ draw_panel :: (editor: *Editor, input: Input, render_commands: *[..] Render_Comm
                 item_index := view.item_index;
 
                 percent := 100;
-                if listing.items.count > 1 {
-                    percent = cast(s64, 100.0 * cast(f32, item_index) / cast(f32, listing.items.count - 1));
+                if directory.items.count > 1 {
+                    percent = cast(s64, 100.0 * cast(f32, item_index) / cast(f32, directory.items.count - 1));
                 }
 
-                listing_name := get_listing_name(editor, listing);
+                directory_name := get_directory_name(editor, directory);
 
                 MARGIN :: 2;
                 
-                left_part  := tprint("%        Directory  %", temp_right_pad("", MARGIN), listing_name);
+                left_part  := tprint("%        Directory  %", temp_right_pad("", MARGIN), directory_name);
                 right_part := tprint("%\% L%", percent, item_index + 1);
 
                 padding := cast(s64, round(panel_w / cell_w)) - 1 /*format spaces*/ - count_utf8_chars(left_part) - MARGIN;
@@ -5729,13 +5715,13 @@ open_file :: (editor: *Editor, platform: Platform, input: Input, file_path: stri
         if success {
             canonicalize_path(*file_absolute_path);
 
-            listing, listing_added := find_or_add_listing(editor, platform, .DIRECTORY, file_absolute_path);
+            directory, directory_added := find_or_add_directory(editor, platform, file_absolute_path);
 
             // Refresh regardless of whether we already had the directory listed, so that we show new data.
             // TODO(jt): We should watch changes in the directory and periodically refresh its contents.
-            refresh_directory_listing(platform, listing);
+            refresh_directory(platform, directory);
 
-            panel_set_listing(panel, editor, listing);
+            panel_set_directory(panel, editor, directory);
             
             editor_log(editor, "Opened directory %", file_absolute_path);
         } else {
@@ -5963,8 +5949,8 @@ get_working_directory_for_active_view :: (editor: Editor, search_for_project: bo
     }
 
     if #complete panel.view.kind == {
-        case .DOCUMENT;  working_directory = panel.view._document.document.backing_directory_path;
-        case .LISTING;   working_directory = panel.view._listing.listing.backing_directory_path;
+        case .DOCUMENT;   working_directory = panel.view._document.document.backing_directory_path;
+        case .DIRECTORY;  working_directory = panel.view._directory.directory.backing_directory_path;
     }
 
     if working_directory.count == 0 {
@@ -6018,31 +6004,26 @@ ensure_directory :: (editor: *Editor, platform: Platform, _path: string) {
     }
 }
 
-refresh_directory_listing :: (platform: Platform, listing: *Listing) {
-    sanity_assert(listing.kind == .DIRECTORY);
-    if listing.kind != .DIRECTORY {
-        return;
-    }
+refresh_directory :: (platform: Platform, directory: *Directory) {
+    array_reset(*directory.items);
+    table_reset(*directory.marked_items);
+    arena_pop_to_mark(directory.arena, directory.arena_base_data_mark);
 
-    array_reset(*listing.items);
-    table_reset(*listing.marked_items);
-    arena_pop_to_mark(listing.arena, listing.arena_base_data_mark);
-
-    file_list := platform.list_directory(listing.backing_directory_path, recursive = false, list_files = true, list_directories = true, ignore_directories = .[],, temp);
+    file_list := platform.list_directory(directory.backing_directory_path, recursive = false, list_files = true, list_directories = true, ignore_directories = .[],, temp);
     {
-        self_dir := array_add(*listing.items);
+        self_dir := array_add(*directory.items);
         self_dir.text = ".";
 
-        parent_dir := array_add(*listing.items);
+        parent_dir := array_add(*directory.items);
         parent_dir.text = "..";
     }
 
     for file_list {
         s := "";
         if it.name.count {
-            s = arena_push_string(listing.arena, it.name);
+            s = arena_push_string(directory.arena, it.name);
 
-            item := array_add(*listing.items);
+            item := array_add(*directory.items);
             item.text = s;
         }
     }
@@ -6128,12 +6109,11 @@ find_or_add_document :: (editor: *Editor, platform: Platform, kind: Document.Kin
     return pointer, true;
 }
 
-find_or_add_listing :: (editor: *Editor, platform: Platform, kind: Listing.Kind, _backing_directory_path: string) -> *Listing, added: bool {
+find_or_add_directory :: (editor: *Editor, platform: Platform, _backing_directory_path: string) -> *Directory, added: bool {
     sanity_assert(!String.ends_with(_backing_directory_path, "/"));
     backing_directory_path := String.trim_right(_backing_directory_path, "/");
 
-    for * editor.listings {
-        if it.kind != kind                                      continue;
+    for * editor.directories {
         if it.backing_directory_path != backing_directory_path  continue;
 
         it.time_of_last_activation = editor.input_state.time;
@@ -6141,30 +6121,26 @@ find_or_add_listing :: (editor: *Editor, platform: Platform, kind: Listing.Kind,
         return it, false;
     }
 
-    debug_label_name: string;
-    if #complete kind == {
-        case .DIRECTORY;  debug_label_name = String.path_filename(backing_directory_path);
-    }
+    debug_label_name := String.path_filename(backing_directory_path);
 
     // TODO(jt): @Leak The sprint below leaks into perm.
-    listing_arena := make_arena(editor, platform, .MEDIUM, sprint("% (Listing)", debug_label_name,, arena_allocator(editor.arena)));
+    directory_arena := make_arena(editor, platform, .MEDIUM, sprint("% (Directory)", debug_label_name,, arena_allocator(editor.arena)));
 
-    listing: Listing;
-    listing.kind = .DIRECTORY;
-    listing.time_of_last_activation = editor.input_state.time;
+    directory: Directory;
+    directory.time_of_last_activation = editor.input_state.time;
 
-    listing.arena = listing_arena;
+    directory.arena = directory_arena;
     if backing_directory_path.count {
-        listing.backing_directory_path = arena_push_string(listing_arena, backing_directory_path);
+        directory.backing_directory_path = arena_push_string(directory_arena, backing_directory_path);
     }
 
-    listing.arena_base_data_mark = arena_get_mark(listing_arena);
+    directory.arena_base_data_mark = arena_get_mark(directory_arena);
 
-    listing.items.allocator = arena_allocator(listing_arena);
+    directory.items.allocator = arena_allocator(directory_arena);
 
-    listing.marked_items.allocator = arena_allocator(listing_arena);
+    directory.marked_items.allocator = arena_allocator(directory_arena);
 
-    locator, pointer := bucket_array_add(*editor.listings, listing);
+    locator, pointer := bucket_array_add(*editor.directories, directory);
     pointer.locator = locator;
 
     return pointer, true;
@@ -6185,16 +6161,16 @@ close_document :: (editor: *Editor, input: Input, document: *Document) {
         }
     }
 
-    for * editor.listings {
+    for * editor.directories {
         if it.time_of_last_activation > thing_to_show_time {
             thing_to_show = it;
-            thing_to_show_kind = .LISTING;
+            thing_to_show_kind = .DIRECTORY;
             thing_to_show_time = it.time_of_last_activation;
         }
     }
 
-    // Find a document/listing with time_of_last_activation > 0. If we don't, we either have no
-    // documents/listings (bad, becuase at least *scratch* shouldn't be closeable), or their
+    // Find a document/directory with time_of_last_activation > 0. If we don't, we either have no
+    // documents/directories (bad, becuase at least *scratch* shouldn't be closeable), or their
     // time_of_last_activation was not properly set everywhere it should be. We could do a fallback
     // here to find ANYTHING.  -jt, 25 July 2026.
     assert(thing_to_show != null);
@@ -6209,8 +6185,8 @@ close_document :: (editor: *Editor, input: Input, document: *Document) {
                     panel_set_document(it, editor, thing_to_show);
                     recenter_panel(it, editor, input, force_center = true, skip_interpolation = true);
                 }
-                case .LISTING; {
-                    panel_set_listing(it, editor, thing_to_show);
+                case .DIRECTORY; {
+                    panel_set_directory(it, editor, thing_to_show);
                     recenter_panel(it, editor, input, force_center = true, skip_interpolation = true);
                 }
             }
@@ -6228,12 +6204,8 @@ close_document :: (editor: *Editor, input: Input, document: *Document) {
     bucket_array_remove(*editor.documents, locator);
 }
 
-close_listing :: (editor: *Editor, input: Input, listing: *Listing) {
-    // TODO(jt): @Cleanup close_listing is very similar to close_document. They are both
-    // things/entities. Maybe we should have a generic close_thing and deal with the special-case
-    // code with polymorphism?
-
-    editor_log(editor, "Closing listing %", listing.backing_directory_path);
+close_directory :: (editor: *Editor, input: Input, directory: *Directory) {
+    editor_log(editor, "Closing directory %", directory.backing_directory_path);
 
     thing_to_show: *void;
     thing_to_show_kind: View_Kind;
@@ -6247,10 +6219,10 @@ close_listing :: (editor: *Editor, input: Input, listing: *Listing) {
         }
     }
 
-    for * editor.listings {
-        if it != listing && it.time_of_last_activation > thing_to_show_time {
+    for * editor.directories {
+        if it != directory && it.time_of_last_activation > thing_to_show_time {
             thing_to_show = it;
-            thing_to_show_kind = .LISTING;
+            thing_to_show_kind = .DIRECTORY;
             thing_to_show_time = it.time_of_last_activation;
         }
     }
@@ -6258,31 +6230,31 @@ close_listing :: (editor: *Editor, input: Input, listing: *Listing) {
     // See analogous comment in close_document.
     assert(thing_to_show != null);
 
-    // Make sure nobody references the listing anymore.
+    // Make sure nobody references the directory anymore.
     for * editor.panels {
-        if it.view.kind == .LISTING && it.view._listing.listing == listing {
-            it.view._listing.listing = null; // So that the panel_set_xyz routines don't try to read from it.
+        if it.view.kind == .DIRECTORY && it.view._directory.directory == directory {
+            it.view._directory.directory = null; // So that the panel_set_xyz routines don't try to read from it.
 
             if #complete thing_to_show_kind == {
                 case .DOCUMENT; {
                     panel_set_document(it, editor, thing_to_show);
                     recenter_panel(it, editor, input, force_center = true, skip_interpolation = true);
                 }
-                case .LISTING; {
-                    panel_set_listing(it, editor, thing_to_show);
+                case .DIRECTORY; {
+                    panel_set_directory(it, editor, thing_to_show);
                     recenter_panel(it, editor, input, force_center = true, skip_interpolation = true);
                 }
             }
         }
     }
 
-    // Release arena. Can't touch anything dynamically allocated on the listing after.
-    arena_deinit(listing.arena);
+    // Release arena. Can't touch anything dynamically allocated on the directory after.
+    arena_deinit(directory.arena);
 
-    locator := listing.locator;
+    locator := directory.locator;
 
-    // Remove listing itself.
-    bucket_array_remove(*editor.listings, locator);
+    // Remove directory itself.
+    bucket_array_remove(*editor.directories, locator);
 }
 
 document_get_comment_style :: (document: Document) -> /* Static */ line: string, block_start: string, block_end: string {
@@ -6322,7 +6294,7 @@ document_change_lang :: (document: *Document, lang: Document.Lang) {
     document_update_tokens(document);
 }
 
-// WARNING: At the moment, panels without views (documents/listings) are invalid, so only use this
+// WARNING: At the moment, panels without views (documents/directories) are invalid, so only use this
 // if you know you are going to set the view soon after.
 panel_init :: (panel: *Panel, editor: *Editor, platform: Platform) {
     panel.arena = make_arena(editor, platform, .LARGE, "Panel"); // TODO(jt): Better debug_label.
@@ -6336,9 +6308,9 @@ panel_init_with_document :: (panel: *Panel, editor: *Editor, platform: Platform,
     panel_set_document(panel, editor, document);
 }
 
-panel_init_with_listing :: (panel: *Panel, editor: *Editor, platform: Platform, listing: *Listing) {
+panel_init_with_directory :: (panel: *Panel, editor: *Editor, platform: Platform, directory: *Directory) {
     panel_init(panel, editor, platform);
-    panel_set_listing(panel, editor, listing);
+    panel_set_directory(panel, editor, directory);
 }
 
 // Don't use the panel after calling this!
@@ -6367,11 +6339,11 @@ panel_set_document :: (panel: *Panel, editor: Editor, document: *Document) {
                 view.document.cursors_cold = view.cursors;
             }
         }
-        case .LISTING; {
-            view := *panel.view._listing;
+        case .DIRECTORY; {
+            view := *panel.view._directory;
 
-            if view.listing {
-                view.listing.item_index_cold = view.item_index;
+            if view.directory {
+                view.directory.item_index_cold = view.item_index;
             }
         }
     }
@@ -6399,10 +6371,10 @@ panel_set_document :: (panel: *Panel, editor: Editor, document: *Document) {
     document.time_of_last_activation = editor.input_state.time;
 }
 
-panel_set_listing :: (panel: *Panel, editor: Editor, listing: *Listing) {
+panel_set_directory :: (panel: *Panel, editor: Editor, directory: *Directory) {
     // For now, each panel must have the underlying thing attached.
     // We may later relax this and show default background, or something.
-    assert(listing != null);
+    assert(directory != null);
 
     panel_content_changed := true;
 
@@ -6415,31 +6387,31 @@ panel_set_listing :: (panel: *Panel, editor: Editor, listing: *Listing) {
                 view.document.cursors_cold = view.cursors;
             }
         }
-        case .LISTING; {
-            view := *panel.view._listing;
+        case .DIRECTORY; {
+            view := *panel.view._directory;
 
-            if view.listing == listing {
-                // Don't reset scroll, item_index, etc, if we are setting the same listing.
+            if view.directory == directory {
+                // Don't reset scroll, item_index, etc, if we are setting the same directory.
                 panel_content_changed = false;
             }
 
-            if view.listing {
-                view.listing.item_index_cold = view.item_index;
+            if view.directory {
+                view.directory.item_index_cold = view.item_index;
             }
         }
     }
 
     if panel_content_changed {
-        panel.view.kind = .LISTING;
-        view := *panel.view._listing;
-        view.listing = listing;
+        panel.view.kind = .DIRECTORY;
+        view := *panel.view._directory;
+        view.directory = directory;
 
-        view.item_index = clamp(listing.item_index_cold, 0, listing.items.count);
+        view.item_index = clamp(directory.item_index_cold, 0, directory.items.count);
 
         interpolation_init(*panel.scroll, { 0, 0 });
     }
 
-    listing.time_of_last_activation = editor.input_state.time;
+    directory.time_of_last_activation = editor.input_state.time;
 }
 
 strip_whitespace :: (buffer: *Text_Buffer, cursors: *Text_Cursors) -> buffer_changed: bool {
@@ -6486,7 +6458,7 @@ run_compilation :: (editor: *Editor, platform: Platform, panel: *Panel) {
         return;
     }
 
-    working_directory := get_panel_directory(editor, panel);
+    working_directory := get_panel_directory_path(editor, panel);
     if working_directory.count == 0 {
         editor_log(editor, "Failed to get working directory for *compilation*");
         return;
@@ -6561,8 +6533,8 @@ recenter_panel :: (panel: *Panel, editor: Editor, input: Input, force_center := 
 
     y: f32;
     if #complete panel.view.kind == {
-        case .DOCUMENT;  y = panel.view._document.cursors.c0.y * editor.font.line_height_in_pixels;
-        case .LISTING;   y = panel.view._listing.item_index * editor.font.line_height_in_pixels;
+        case .DOCUMENT;   y = panel.view._document.cursors.c0.y * editor.font.line_height_in_pixels;
+        case .DIRECTORY;  y = panel.view._directory.item_index * editor.font.line_height_in_pixels;
     }
 
     top    := y;
@@ -6615,9 +6587,9 @@ scroll_panel_up_one_screen :: (panel: *Panel, editor: Editor, input: Input, cell
                 view.selecting = false;
             }
         }
-        case .LISTING; {
-            view := *panel.view._listing;
-            view.item_index = clamp(view.item_index - delta, 0, view.listing.items.count - 1);
+        case .DIRECTORY; {
+            view := *panel.view._directory;
+            view.item_index = clamp(view.item_index - delta, 0, view.directory.items.count - 1);
 
             view.flags |= .CLAMP_SCROLL_TO_ITEM_INDEX;
         }
@@ -6641,9 +6613,9 @@ scroll_panel_down_one_screen :: (panel: *Panel, editor: Editor, input: Input, ce
                 view.selecting = false;
             }
         }
-        case .LISTING; {
-            view := *panel.view._listing;
-            view.item_index = clamp(view.item_index + delta, 0, view.listing.items.count - 1);
+        case .DIRECTORY; {
+            view := *panel.view._directory;
+            view.item_index = clamp(view.item_index + delta, 0, view.directory.items.count - 1);
 
             view.flags |= .CLAMP_SCROLL_TO_ITEM_INDEX;
         }

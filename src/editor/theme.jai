@@ -18,11 +18,11 @@ Theme :: struct {
     background_color: Vector4;
     separator_color: Vector4;
 
-    listing_line_color: Vector4;
-    listing_item_text_color: Vector4;
-    listing_item_text_variant: Font_Variant;
-    listing_item_text_color_marked: Vector4;
-    listing_item_text_variant_marked: Font_Variant;
+    directory_line_color: Vector4;
+    directory_item_text_color: Vector4;
+    directory_item_text_variant: Font_Variant;
+    directory_item_text_color_marked: Vector4;
+    directory_item_text_variant_marked: Font_Variant;
 
     system_text_color: Vector4;
     system_text_variant: Font_Variant;
@@ -47,7 +47,7 @@ Theme :: struct {
     invert_color_under_selection: bool;
     // TODO(jt): invert_color_under_highlight: bool;
     invert_color_under_selected_mini_panel_line: bool;
-    invert_color_under_selected_listing_line: bool;
+    invert_color_under_selected_directory_line: bool;
 }
 
 abulafia_theme :: () -> Theme {
@@ -78,10 +78,10 @@ abulafia_theme :: () -> Theme {
     t.background_color           = background_color;
     t.separator_color            = modeline_color_active;
 
-    t.listing_line_color               = cursor_minus_2;
-    t.listing_item_text_color          = text_color;
-    t.listing_item_text_color_marked   = keyword_color;
-    t.listing_item_text_variant_marked = .BOLD;
+    t.directory_line_color               = cursor_minus_2;
+    t.directory_item_text_color          = text_color;
+    t.directory_item_text_color_marked   = keyword_color;
+    t.directory_item_text_variant_marked = .BOLD;
 
     t.system_text_color    = unpack_srgba(0xb0b0b0ff);
     t.text_color           = text_color;
@@ -126,10 +126,10 @@ naysayer_theme :: () -> Theme {
     t.background_color           = background_color;
     t.separator_color            = unpack_srgba(0x000000ff);
 
-    t.listing_line_color               = cursor_minus_2;
-    t.listing_item_text_color          = text_color;
-    t.listing_item_text_color_marked   = keyword_color;
-    t.listing_item_text_variant_marked = .BOLD;
+    t.directory_line_color               = cursor_minus_2;
+    t.directory_item_text_color          = text_color;
+    t.directory_item_text_color_marked   = keyword_color;
+    t.directory_item_text_variant_marked = .BOLD;
 
     t.system_text_color    = unpack_srgba(0x000000ff);
     t.text_color           = text_color;
@@ -173,10 +173,10 @@ handmade_theme :: () -> Theme {
     t.background_color           = background_color;
     t.separator_color            = modeline_color_active;
 
-    t.listing_line_color               = cursor_minus_2;
-    t.listing_item_text_color          = text_color;
-    t.listing_item_text_color_marked   = keyword_color;
-    t.listing_item_text_variant_marked = .BOLD;
+    t.directory_line_color               = cursor_minus_2;
+    t.directory_item_text_color          = text_color;
+    t.directory_item_text_color_marked   = keyword_color;
+    t.directory_item_text_variant_marked = .BOLD;
 
     t.system_text_color    = unpack_srgba(0xb0b0b0ff);
     t.text_color           = text_color;
@@ -222,10 +222,10 @@ stb_theme :: () -> Theme {
     t.background_color           = background_color;
     t.separator_color            = foreground_color;
 
-    t.listing_line_color               = foreground_color;
-    t.listing_item_text_color          = foreground_color;
-    t.listing_item_text_color_marked   = foreground_color;
-    t.listing_item_text_variant_marked = .BOLD;
+    t.directory_line_color               = foreground_color;
+    t.directory_item_text_color          = foreground_color;
+    t.directory_item_text_color_marked   = foreground_color;
+    t.directory_item_text_variant_marked = .BOLD;
 
     t.system_text_color    = foreground_color;
     t.text_color           = foreground_color;
@@ -242,7 +242,7 @@ stb_theme :: () -> Theme {
     t.invert_color_under_selection = true;
     // t.invert_color_under_highlight = true;
     t.invert_color_under_selected_mini_panel_line = true;
-    t.invert_color_under_selected_listing_line = true;
+    t.invert_color_under_selected_directory_line = true;
 
     return t;
 }
@@ -270,10 +270,10 @@ zenburn_theme :: () -> Theme {
     t.background_color           = background_color;
     t.separator_color            = unpack_srgba(0x000000ff);
 
-    t.listing_line_color               = unpack_srgba(0x2b2b2bff);
-    t.listing_item_text_color          = text_color;
-    t.listing_item_text_color_marked   = keyword_color;
-    t.listing_item_text_variant_marked = .BOLD;
+    t.directory_line_color               = unpack_srgba(0x2b2b2bff);
+    t.directory_item_text_color          = text_color;
+    t.directory_item_text_color_marked   = keyword_color;
+    t.directory_item_text_variant_marked = .BOLD;
 
     t.system_text_color    = keyword_color;
     t.text_color           = text_color;
@@ -327,10 +327,10 @@ visual_studio_light_theme :: () -> Theme {
     t.background_color           = background_color;
     t.separator_color            = foreground_color;
 
-    t.listing_line_color               = selection_color;
-    t.listing_item_text_color          = foreground_color;
-    t.listing_item_text_color_marked   = keyword_color;
-    t.listing_item_text_variant_marked = .BOLD;
+    t.directory_line_color               = selection_color;
+    t.directory_item_text_color          = foreground_color;
+    t.directory_item_text_color_marked   = keyword_color;
+    t.directory_item_text_variant_marked = .BOLD;
 
     t.system_text_color    = foreground_color;
     t.text_color           = foreground_color;
