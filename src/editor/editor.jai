@@ -53,9 +53,9 @@ TODO(jt): Roadmap:
 - [X] COPY, CUT and PASTE in mini panel and modal interaction.
 - [X] MOVE_TO_START and MOVE_TO_END in mini panel.
 - [~] Create file in new directories (mkdirp) ; Needs to get absolute path of nonexistent directory on macOS!
-- [X] Refresh lister
-- [X] Delete file in lister
-- [X] Click to open file in lister
+- [X] Refresh Directory
+- [X] Delete file in Directory
+- [X] Click to open file in Directory
 - [X] Mode defined comments (C-x C-;) ; Still want to play with single-line block comments
 - [X] Themes
 - [X] Dark text color under bright rectangles (cursor, selection, line)
@@ -596,6 +596,12 @@ Directory :: struct {
 
     Item :: struct {
         text: string;
+        size: s64;
+        
+        modification_time: Apollo_Time;
+        
+        is_symlink: bool;
+        is_directory: bool;
     }
 }
 
@@ -1707,21 +1713,6 @@ update_and_render :: (editor: *Editor, platform: Platform, renderer: Renderer, i
 
             case .MEMORY_ABSOLUTE; #through;
             case .MEMORY_RELATIVE; {
-                format_size :: (n: s64) -> /* Temporary_Storage */ string {
-                    if n > (1 << 30) {
-                        n = n >> 30;
-                        return tprint("% GB", n);
-                    } else if n > (1 << 20) {
-                        n = n >> 20;
-                        return tprint("% MB", n);
-                    } else if n > (1 << 10) {
-                        n = n >> 10;
-                        return tprint("% KB", n);
-                    } else {
-                        return tprint("% B", n);
-                    }
-                }
-
                 compare_size     :: (a: *Arena) -> f32 { return -cast(f32, a.allocated); }
                 compare_fullness :: (a: *Arena) -> f32 { return -cast(f32, a.allocated) / cast(f32, a.reserve_size); }
 
@@ -1758,7 +1749,7 @@ update_and_render :: (editor: *Editor, platform: Platform, renderer: Renderer, i
                     total     := ts.high_water_mark;
                     allocated := ts.total_bytes_occupied; // TODO(jt): This is not true. Figure out how to get current size of Temporary_Storage.
 
-                    message := tprint("% % / %", temp_right_pad("Temp", 45), format_size(allocated), format_size(total));
+                    message := tprint("% % / %", temp_right_pad("Temp", 45), tprint_size(allocated), tprint_size(total));
                     _font_layout_and_draw_text(*editor.font, message,
                                                *render_commands, *atlas_update_regions,
                                                { 0, y }, { 0, 0, window_w, window_h },
@@ -1791,7 +1782,7 @@ update_and_render :: (editor: *Editor, platform: Platform, renderer: Renderer, i
                     committed := it.committed;
                     allocated := it.allocated;
 
-                    message := tprint("% % / % / %", temp_right_pad(it.debug_label, 45), format_size(allocated), format_size(committed), format_size(total));
+                    message := tprint("% % / % / %", temp_right_pad(it.debug_label, 45), tprint_size(allocated), tprint_size(committed), tprint_size(total));
                     _font_layout_and_draw_text(*editor.font, message,
                                                *render_commands, *atlas_update_regions,
                                                { 0, y }, { 0, 0, window_w, window_h },
@@ -5444,7 +5435,8 @@ draw_panel :: (editor: *Editor, input: Input, render_commands: *[..] Render_Comm
                         variant = editor.theme.directory_item_text_variant_marked;
                     }
 
-                    _font_layout_and_draw_text(*editor.font, item.text,
+                    s := tprint("%  %  %", ifx item.is_directory "directory" else "         ", temp_right_pad(tprint_size(item.size), 10), item.text);
+                    _font_layout_and_draw_text(*editor.font, s,
                                                render_commands, atlas_update_regions,
                                                offset, scissor,
                                                color, variant,
@@ -6009,15 +6001,19 @@ refresh_directory :: (platform: Platform, directory: *Directory) {
     table_reset(*directory.marked_items);
     arena_pop_to_mark(directory.arena, directory.arena_base_data_mark);
 
-    file_list := platform.list_directory(directory.backing_directory_path, recursive = false, list_files = true, list_directories = true, ignore_directories = .[],, temp);
     {
         self_dir := array_add(*directory.items);
         self_dir.text = ".";
+        // self_dir.is_symlink = true; ?
+        self_dir.is_directory = true;
 
         parent_dir := array_add(*directory.items);
         parent_dir.text = "..";
+        // parent_dir.is_symlink = true; ?
+        parent_dir.is_directory = true;
     }
 
+    file_list := platform.list_directory(directory.backing_directory_path, recursive = false, list_files = true, list_directories = true, ignore_directories = .[],, temp);
     for file_list {
         s := "";
         if it.name.count {
@@ -6025,6 +6021,12 @@ refresh_directory :: (platform: Platform, directory: *Directory) {
 
             item := array_add(*directory.items);
             item.text = s;
+            item.size = it.size;
+            
+            item.modification_time = it.modification_time;
+            
+            item.is_symlink   = it.is_symlink;
+            item.is_directory = it.is_directory;
         }
     }
 }
@@ -7011,6 +7013,24 @@ toggle_debug_view :: (editor: *Editor, value: Editor.Debug_View) {
         editor.debug_view = .NONE;
     } else {
         editor.debug_view = value;
+    }
+}
+
+tprint_size :: (n: s64) -> /* Temporary_Storage */ string {
+    if n > (1 << 40) {
+        n = n >> 40;
+        return tprint("%T", n);
+    } else if n > (1 << 30) {
+        n = n >> 30;
+        return tprint("%G", n);
+    } else if n > (1 << 20) {
+        n = n >> 20;
+        return tprint("%M", n);
+    } else if n > (1 << 10) {
+        n = n >> 10;
+        return tprint("%K", n);
+    } else {
+        return tprint("%", n);
     }
 }
 
