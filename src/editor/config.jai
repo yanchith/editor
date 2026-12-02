@@ -22,17 +22,17 @@ parse_and_apply_config :: (editor: *Editor, platform: Platform, _input: string) 
 
     config_macos_search_path: string;
 
-    config_keybinds_panel:       [..] Keybind_Pair(Panel_Action);
-    config_keybinds_document:    [..] Keybind_Pair(Document_Action);
-    config_keybinds_compilation: [..] Keybind_Pair(Compilation_Action);
-    config_keybinds_directory:   [..] Keybind_Pair(Directory_Action);
-    config_keybinds_mp:          [..] Keybind_Pair(Mini_Panel_Action);
-    config_keybinds_mi:          [..] Keybind_Pair(Modal_Interaction_Action);
+    config_keybinds_panel:            [..] Keybind_Pair(Panel_Action);
+    config_keybinds_document:         [..] Keybind_Pair(Document_Action);
+    config_keybinds_compilation:      [..] Keybind_Pair(Compilation_Action);
+    config_keybinds_directory_lister: [..] Keybind_Pair(Directory_Lister_Action);
+    config_keybinds_mp:               [..] Keybind_Pair(Mini_Panel_Action);
+    config_keybinds_mi:               [..] Keybind_Pair(Modal_Interaction_Action);
 
     config_keybinds_panel.allocator = temp;
     config_keybinds_document.allocator = temp;
     config_keybinds_compilation.allocator = temp;
-    config_keybinds_directory.allocator = temp;
+    config_keybinds_directory_lister.allocator = temp;
     config_keybinds_mp.allocator = temp;
     config_keybinds_mi.allocator = temp;
 
@@ -58,8 +58,9 @@ parse_and_apply_config :: (editor: *Editor, platform: Platform, _input: string) 
                 case "keybinds.panel";              section = .KEYBINDS_PANEL;
                 case "keybinds.document";           section = .KEYBINDS_DOCUMENT;
                 case "keybinds.compilation";        section = .KEYBINDS_COMPILATION;
-                case "keybinds.listing";            section = .KEYBINDS_DIRECTORY; editor_log(editor, "Warning: keybinds.listing is now keybinds.directory. This will stop working in the future.");
-                case "keybinds.directory";          section = .KEYBINDS_DIRECTORY;
+                case "keybinds.listing";            section = .KEYBINDS_DIRECTORY_LISTER; editor_log(editor, "Warning: keybinds.listing is now called keybinds.directory_lister. The old name will stop working in the future.");
+                case "keybinds.directory";          section = .KEYBINDS_DIRECTORY_LISTER; editor_log(editor, "Warning: keybinds.directory is now called keybinds.directory_lister. The old name will stop working in the future.");
+                case "keybinds.directory_lister";   section = .KEYBINDS_DIRECTORY_LISTER;
                 case "keybinds.mini_panel";         section = .KEYBINDS_MINI_PANEL;
                 case "keybinds.modal_interaction";  section = .KEYBINDS_MODAL_INTERACTION;
                 case; {
@@ -100,11 +101,11 @@ parse_and_apply_config :: (editor: *Editor, platform: Platform, _input: string) 
                     }
                 }
 
-                case .KEYBINDS_PANEL;        #through;
-                case .KEYBINDS_DOCUMENT;     #through;
-                case .KEYBINDS_COMPILATION;  #through;
-                case .KEYBINDS_DIRECTORY;    #through;
-                case .KEYBINDS_MINI_PANEL;   #through;
+                case .KEYBINDS_PANEL;             #through;
+                case .KEYBINDS_DOCUMENT;          #through;
+                case .KEYBINDS_COMPILATION;       #through;
+                case .KEYBINDS_DIRECTORY_LISTER;  #through;
+                case .KEYBINDS_MINI_PANEL;        #through;
                 case .KEYBINDS_MODAL_INTERACTION; {
                     success=, _shortcut, _action := parse_pair(*lexer);
                     if !success {
@@ -122,7 +123,7 @@ parse_and_apply_config :: (editor: *Editor, platform: Platform, _input: string) 
                         case .KEYBINDS_PANEL;              success = verify_and_add_keybind(*config_keybinds_panel, shortcut, _action);
                         case .KEYBINDS_DOCUMENT;           success = verify_and_add_keybind(*config_keybinds_document, shortcut, _action);
                         case .KEYBINDS_COMPILATION;        success = verify_and_add_keybind(*config_keybinds_compilation, shortcut, _action);
-                        case .KEYBINDS_DIRECTORY;          success = verify_and_add_keybind(*config_keybinds_directory, shortcut, _action);
+                        case .KEYBINDS_DIRECTORY_LISTER;   success = verify_and_add_keybind(*config_keybinds_directory_lister, shortcut, _action);
                         case .KEYBINDS_MINI_PANEL;         success = verify_and_add_keybind(*config_keybinds_mp, shortcut, _action);
                         case .KEYBINDS_MODAL_INTERACTION;  success = verify_and_add_keybind(*config_keybinds_mi, shortcut, _action);
                         case;                              assert(false);
@@ -154,7 +155,7 @@ parse_and_apply_config :: (editor: *Editor, platform: Platform, _input: string) 
     key_map_reset_keeping_memory(*editor.panel_key_map);
     key_map_reset_keeping_memory(*editor.document_key_map);
     key_map_reset_keeping_memory(*editor.compilation_key_map);
-    key_map_reset_keeping_memory(*editor.directory_key_map);
+    key_map_reset_keeping_memory(*editor.directory_lister_key_map);
     key_map_reset_keeping_memory(*editor.mini_panel.key_map);
     key_map_reset_keeping_memory(*editor.modal_interaction.key_map);
     
@@ -169,7 +170,7 @@ parse_and_apply_config :: (editor: *Editor, platform: Platform, _input: string) 
     RegisterKeybinds("panel", *editor.panel_key_map, config_keybinds_panel);
     RegisterKeybinds("document", *editor.document_key_map, config_keybinds_document);
     RegisterKeybinds("compilation", *editor.compilation_key_map, config_keybinds_compilation);
-    RegisterKeybinds("directory", *editor.directory_key_map, config_keybinds_directory);
+    RegisterKeybinds("directory_lister", *editor.directory_lister_key_map, config_keybinds_directory_lister);
     RegisterKeybinds("minipanel", *editor.mini_panel.key_map, config_keybinds_mp);
     RegisterKeybinds("modal interaction", *editor.modal_interaction.key_map, config_keybinds_mi);
 
@@ -183,7 +184,7 @@ apply_emergency_config :: (editor: *Editor) {
     key_map_reset_keeping_memory(*editor.panel_key_map);
     key_map_reset_keeping_memory(*editor.document_key_map);
     key_map_reset_keeping_memory(*editor.compilation_key_map);
-    key_map_reset_keeping_memory(*editor.directory_key_map);
+    key_map_reset_keeping_memory(*editor.directory_lister_key_map);
     key_map_reset_keeping_memory(*editor.mini_panel.key_map);
     key_map_reset_keeping_memory(*editor.modal_interaction.key_map);
 
@@ -242,7 +243,7 @@ apply_emergency_config :: (editor: *Editor) {
     }
 
     {
-        km := *editor.directory_key_map;
+        km := *editor.directory_lister_key_map;
 
         key_map_add(km, "C-p",                .MOVE_UP);
         key_map_add(km, "p",                  .MOVE_UP);
@@ -316,7 +317,7 @@ Config_Section :: enum {
     KEYBINDS_PANEL;
     KEYBINDS_DOCUMENT;
     KEYBINDS_COMPILATION;
-    KEYBINDS_DIRECTORY;
+    KEYBINDS_DIRECTORY_LISTER;
     KEYBINDS_MINI_PANEL;
     KEYBINDS_MODAL_INTERACTION;
 }

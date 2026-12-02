@@ -20,11 +20,11 @@ DOCUMENT_ACTION_VALUES :: #run enum_values_as_s64(Document_Action);
 COMPILATION_ACTION_NAMES  :: #run enum_names(Compilation_Action);
 COMPILATION_ACTION_VALUES :: #run enum_values_as_s64(Compilation_Action);
 
-DIRECTORY_ACTION_NAMES  :: #run enum_names(Directory_Action);
-DIRECTORY_ACTION_VALUES :: #run enum_values_as_s64(Directory_Action);
+DIRECTORY_LISTER_ACTION_NAMES  :: #run enum_names(Directory_Lister_Action);
+DIRECTORY_LISTER_ACTION_VALUES :: #run enum_values_as_s64(Directory_Lister_Action);
 
 Show_Commands_Item_Userdata :: struct {
-    kind:  enum { UNINITIALIZED; PANEL; DOCUMENT; COMPILATION; DIRECTORY; };
+    kind:  enum { UNINITIALIZED; PANEL; DOCUMENT; COMPILATION; DIRECTORY_LISTER; };
     value: s64;
 }
 
@@ -45,7 +45,7 @@ get_action_text :: (editor: *Editor, platform: Platform, input: Input) -> /* Tem
             }
         }
 
-        case .DIRECTORY;  template = "% Commands for directory: ";
+        case .DIRECTORY_LISTER;  template = "% Commands for directory lister: ";
     }
 
     return tprint(template, temp_right_pad(tprint("%", editor.mini_panel.items.count), 4));
@@ -107,8 +107,8 @@ update :: (editor: *Editor, platform: Platform, input: Input, buffer_changed: bo
         compilation_actions_low:  s64 = actions_to_search_names.count;
         compilation_actions_high: s64 = actions_to_search_names.count;
 
-        directory_actions_low:  s64 = actions_to_search_names.count;
-        directory_actions_high: s64 = actions_to_search_names.count;
+        directory_lister_actions_low:  s64 = actions_to_search_names.count;
+        directory_lister_actions_high: s64 = actions_to_search_names.count;
 
         if panel.view.kind == {
             case .DOCUMENT; {
@@ -146,13 +146,13 @@ update :: (editor: *Editor, platform: Platform, input: Input, buffer_changed: bo
                     document_actions_high = actions_to_search_names.count;
                 }
             }
-            case .DIRECTORY; {
-                array_reserve(*actions_to_search_names, actions_to_search_names.count + DIRECTORY_ACTION_NAMES.count);
-                array_reserve(*actions_to_search_values, actions_to_search_values.count + DIRECTORY_ACTION_NAMES.count);
-                for DIRECTORY_ACTION_NAMES {
+            case .DIRECTORY_LISTER; {
+                array_reserve(*actions_to_search_names, actions_to_search_names.count + DIRECTORY_LISTER_ACTION_NAMES.count);
+                array_reserve(*actions_to_search_values, actions_to_search_values.count + DIRECTORY_LISTER_ACTION_NAMES.count);
+                for DIRECTORY_LISTER_ACTION_NAMES {
                     if it != "NONE" {
-                        key_map := *editor.directory_key_map;
-                        action  := DIRECTORY_ACTION_VALUES[it_index];
+                        key_map := *editor.directory_lister_key_map;
+                        action  := DIRECTORY_LISTER_ACTION_VALUES[it_index];
 
                         action_text := build_action_text(action, it, key_map);
                         array_add(*actions_to_search_names, action_text);
@@ -161,7 +161,7 @@ update :: (editor: *Editor, platform: Platform, input: Input, buffer_changed: bo
                 }
                 assert(actions_to_search_names.count == actions_to_search_values.count);
 
-                directory_actions_high = actions_to_search_names.count;
+                directory_lister_actions_high = actions_to_search_names.count;
             }
         }
 
@@ -189,8 +189,8 @@ update :: (editor: *Editor, platform: Platform, input: Input, buffer_changed: bo
                     userdata.kind = .DOCUMENT;
                 } else if it_index >= compilation_actions_low && it_index < compilation_actions_high {
                     userdata.kind = .COMPILATION;
-                } else if it_index >= directory_actions_low && it_index < directory_actions_high {
-                    userdata.kind = .DIRECTORY;
+                } else if it_index >= directory_lister_actions_low && it_index < directory_lister_actions_high {
+                    userdata.kind = .DIRECTORY_LISTER;
                 }
 
                 item.userdata = userdata;
@@ -291,14 +291,14 @@ confirm :: (editor: *Editor, platform: Platform, input: Input) -> buffer_changed
                 execute_compilation_action(editor, platform, input, panel, view, document, action, false);
             }
 
-            case .DIRECTORY; {
-                action := cast(Directory_Action, userdata.value);
+            case .DIRECTORY_LISTER; {
+                action := cast(Directory_Lister_Action, userdata.value);
 
-                sanity_assert(panel.view.kind == .DIRECTORY);
-                view := *panel.view._directory;
-                directory := view.directory;
+                sanity_assert(panel.view.kind == .DIRECTORY_LISTER);
+                view := *panel.view._directory_lister;
+                directory_lister := view.directory_lister;
 
-                execute_directory_action(editor, platform, input, panel, view, directory, action);
+                execute_directory_lister_action(editor, platform, input, panel, view, directory_lister, action);
             }
         }
     } else {

@@ -51,8 +51,8 @@ update :: (editor: *Editor, platform: Platform, input: Input, buffer_changed: bo
 
         current_thing: *void = null;
         if #complete panel.view.kind == {
-            case .DOCUMENT;   current_thing = panel.view._document.document;
-            case .DIRECTORY;  current_thing = panel.view._directory.directory;
+            case .DOCUMENT;          current_thing = panel.view._document.document;
+            case .DIRECTORY_LISTER;  current_thing = panel.view._directory_lister.directory_lister;
         }
 
         for * editor.documents {
@@ -88,14 +88,14 @@ update :: (editor: *Editor, platform: Platform, input: Input, buffer_changed: bo
             }
         }
 
-        for * editor.directories {
-            directory_name := get_directory_name(editor, it); // TODO(jt): @Speed The name deduplication is quadratic!
+        for * editor.directory_listers {
+            directory_name := get_directory_lister_name(editor, it); // TODO(jt): @Speed The name deduplication is quadratic!
 
             found, found_indices := line_search(directory_name, search_parts, smartcase,, temp);
             if found {
                 found_index := found_indices[0]; // TODO(jt): @Incomplete Highlight all found parts.
 
-                // Select the most recent directory, except the one pointed to by the currently active panel.
+                // Select the most recent directory lister, except the one pointed to by the currently active panel.
                 if it != current_thing && it.time_of_last_activation > max_time_of_last_activation {
                     max_time_of_last_activation = it.time_of_last_activation;
                     mp.item_index = mp.items.count;
@@ -114,7 +114,7 @@ update :: (editor: *Editor, platform: Platform, input: Input, buffer_changed: bo
                 item.highlight_x1 = x0 + search_part1_char_count;
 
                 userdata := arena_push(mp.items_arena, Switch_View_Item_Userdata);
-                userdata.kind = .DIRECTORY;
+                userdata.kind = .DIRECTORY_LISTER;
                 userdata.pointer = it;
 
                 item.userdata = userdata;
@@ -185,9 +185,9 @@ confirm :: (editor: *Editor, platform: Platform, input: Input) -> buffer_changed
                 document: *Document = userdata.pointer;
                 panel_set_document(panel, editor, document);
             }
-            case .DIRECTORY; {
-                directory: *Directory = userdata.pointer;
-                panel_set_directory(panel, editor, directory);
+            case .DIRECTORY_LISTER; {
+                directory_lister: *Directory_Lister = userdata.pointer;
+                panel_set_directory_lister(panel, editor, directory_lister);
             }
         }
 

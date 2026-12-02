@@ -53,9 +53,9 @@ TODO(jt): Roadmap:
 - [X] COPY, CUT and PASTE in mini panel and modal interaction.
 - [X] MOVE_TO_START and MOVE_TO_END in mini panel.
 - [~] Create file in new directories (mkdirp) ; Needs to get absolute path of nonexistent directory on macOS!
-- [X] Refresh Directory
-- [X] Delete file in Directory
-- [X] Click to open file in Directory
+- [X] Refresh directory lister
+- [X] Delete file in directory lister
+- [X] Click to open file in directory lister
 - [X] Mode defined comments (C-x C-;) ; Still want to play with single-line block comments
 - [X] Themes
 - [X] Dark text color under bright rectangles (cursor, selection, line)
@@ -88,7 +88,7 @@ TODO(jt): Roadmap:
 - [X] C-u C-<space> (cursor undo)
 - [ ] M-q (reflow)
 - [ ] M-u, M-l (upcase/downcase word and move cursor)
-- [X] q to hide *compilation* or directory
+- [X] q to hide *compilation* or directory lister
 - [ ] q to hide *messages* (but we don't have a special event routing for messages and we'd like to not create one)
 - [X] C-x s save_all_documents
 - [ ] align: aligns selection on first occurence of string
@@ -140,7 +140,7 @@ TODO(jt): Roadmap:
 - [ ] Flash pasted text
 - [ ] Flash text inserted by undo/redo
 - [ ] Configurable limits: max_filesize_to_open_without_warning, max_filesize_to_presume_utf8
-- [ ] Other panel navigation for documents, *compilation*, maybe directory?
+- [ ] Other panel navigation for documents, *compilation*, maybe directory lister?
 - [ ] describe_command
 
 ... after beta ...
@@ -297,10 +297,10 @@ Editor :: struct {
 
     input_state: Input_State;
 
-    panel_key_map:       Key_Map(Panel_Action);
-    document_key_map:    Key_Map(Document_Action);
-    compilation_key_map: Key_Map(Compilation_Action);
-    directory_key_map:   Key_Map(Directory_Action);
+    panel_key_map:             Key_Map(Panel_Action);
+    document_key_map:          Key_Map(Document_Action);
+    compilation_key_map:       Key_Map(Compilation_Action);
+    directory_lister_key_map:  Key_Map(Directory_Lister_Action);
     theme: Theme;
 
     watched_files: [..] string;
@@ -308,11 +308,11 @@ Editor :: struct {
     //
     // Documents and directories are referenced by panel views (possibly multiple times). When we close
     // a panel or switch it to a different view, the original remains. When we close/unload a
-    // document/directory, we need to go through every panel and make sure it does not reference that.
+    // document/directory_lister, we need to go through every panel and make sure it does not reference that.
     //
-    panels:      [..] Panel;
-    documents:   Bucket_Array(Document, 16);
-    directories: Bucket_Array(Directory, 16);
+    panels:            [..] Panel;
+    documents:         Bucket_Array(Document, 16);
+    directory_listers: Bucket_Array(Directory_Lister, 16);
 
     project_directories: [..] string;
     project_search_ignore_directories: [..] string;
@@ -424,15 +424,15 @@ Panel :: struct {
 
 View_Kind :: enum u32 {
     DOCUMENT;
-    DIRECTORY;
+    DIRECTORY_LISTER;
 }
 
 View :: struct {
     kind: View_Kind;
 
     union {
-        _document:  Document_View;
-        _directory: Directory_View;
+        _document:         Document_View;
+        _directory_lister: Directory_Lister_View;
     }
 }
 
@@ -452,7 +452,7 @@ Document_View :: struct {
     cursor_position: Interpolation(DVector2, ROUND = false);
     cursor_color:    Interpolation(Vector4, ROUND = false);
 
-    // TODO(jt): @Cleanup Maybe some of these flags are useful to directory_View as well, we could unify.
+    // TODO(jt): @Cleanup Maybe some of these flags are useful to directory_lister_View as well, we could unify.
     Flags :: enum_flags u32 {
         NONE :: 0;
 
@@ -472,10 +472,10 @@ Document_View :: struct {
     }
 }
 
-Directory_View :: struct {
+Directory_Lister_View :: struct {
     flags: Flags;
 
-    directory: *Directory; // Possibly null!
+    directory_lister: *Directory_Lister; // Possibly null!
     item_index: s64;
 
     Flags :: enum_flags u32 {
@@ -577,7 +577,7 @@ Document :: struct {
     }
 }
 
-Directory :: struct {
+Directory_Lister :: struct {
     locator: Bucket_Locator;
 
     time_of_last_activation: Apollo_Time;
@@ -809,23 +809,23 @@ init :: (editor: *Editor, platform: Platform, renderer: Renderer, input: Input) 
         input_state_update_with_event(*editor.input_state, it);
     }
 
-    editor.panel_key_map.allocator       = arena_allocator(editor.arena);
-    editor.document_key_map.allocator    = arena_allocator(editor.arena);
-    editor.compilation_key_map.allocator = arena_allocator(editor.arena);
-    editor.directory_key_map.allocator   = arena_allocator(editor.arena);
+    editor.panel_key_map.allocator            = arena_allocator(editor.arena);
+    editor.document_key_map.allocator         = arena_allocator(editor.arena);
+    editor.compilation_key_map.allocator      = arena_allocator(editor.arena);
+    editor.directory_lister_key_map.allocator = arena_allocator(editor.arena);
 
     key_map_reserve(*editor.panel_key_map, 128);
     key_map_reserve(*editor.document_key_map, 128);
     key_map_reserve(*editor.compilation_key_map, 128);
-    key_map_reserve(*editor.directory_key_map, 128);
+    key_map_reserve(*editor.directory_lister_key_map, 128);
 
     editor.theme = abulafia_theme(); // In case config doesn't load.
 
     editor.watched_files.allocator = arena_allocator(editor.arena);
 
-    editor.documents.allocator   = arena_allocator(editor.arena);
-    editor.directories.allocator = arena_allocator(editor.arena);
-    editor.panels.allocator      = arena_allocator(editor.arena);
+    editor.documents.allocator         = arena_allocator(editor.arena);
+    editor.directory_listers.allocator = arena_allocator(editor.arena);
+    editor.panels.allocator            = arena_allocator(editor.arena);
 
     editor.project_directories.allocator               = arena_allocator(editor.arena);
     editor.project_search_ignore_directories.allocator = arena_allocator(editor.arena);
@@ -1095,8 +1095,8 @@ update_and_render :: (editor: *Editor, platform: Platform, renderer: Renderer, i
                         }
                     }
 
-                    case .DIRECTORY; {
-                        view := *it.view._directory;
+                    case .DIRECTORY_LISTER; {
+                        view := *it.view._directory_lister;
                         if input.mouse_wheel_delta == 0 {
                             y = view.item_index;
                         } else {
@@ -1635,7 +1635,7 @@ update_and_render :: (editor: *Editor, platform: Platform, renderer: Renderer, i
             } else {
                 // TODO(jt): @Cleanup This is a little ugly. Panel key map takes precedence, and only one of the others
                 // can be active. Maybe we want some kind of layer system, where we have (Global->)Panel->Layer.
-                // Currently document, compilation and directory are all hardcoded layers.
+                // Currently document, compilation and directory_lister are all hardcoded layers.
                 buffered_input: Shortcut;
                 if editor.panel_key_map.buffered_input.count {
                     buffered_input = editor.panel_key_map.buffered_input;
@@ -1643,8 +1643,8 @@ update_and_render :: (editor: *Editor, platform: Platform, renderer: Renderer, i
                     buffered_input = editor.document_key_map.buffered_input;
                 } else if editor.compilation_key_map.buffered_input.count {
                     buffered_input = editor.compilation_key_map.buffered_input;
-                } else if editor.directory_key_map.buffered_input.count {
-                    buffered_input = editor.directory_key_map.buffered_input;
+                } else if editor.directory_lister_key_map.buffered_input.count {
+                    buffered_input = editor.directory_lister_key_map.buffered_input;
                 }
                 
                 if buffered_input.count {
@@ -2057,8 +2057,8 @@ editor_log :: (editor: *Editor, format_string: string, args: ..Any, loc := #call
 
 touch_panel :: (panel: *Panel, time: Apollo_Time) {
     if #complete panel.view.kind == {
-        case .DOCUMENT;   panel.view._document.document.time_of_last_activation = time;
-        case .DIRECTORY;  panel.view._directory.directory.time_of_last_activation = time;
+        case .DOCUMENT;          panel.view._document.document.time_of_last_activation = time;
+        case .DIRECTORY_LISTER;  panel.view._directory_lister.directory_lister.time_of_last_activation = time;
     }
 }
 
@@ -2152,13 +2152,13 @@ find_or_add_compilation_document :: (editor: *Editor, platform: Platform, _backi
     return document, panel, panel_index;
 }
 
-// This could be called from any context (panel, document, directory, ...), but we usually
-// call it to hide *compilation*, directories, or other read-only views.
+// This could be called from any context (panel, document, directory_lister, ...), but we usually
+// call it to hide *compilation*, directory_lister, or other read-only views.
 hide_panel_view :: (editor: Editor, input: Input, panel: *Panel) {
     current_pointer: *void;
     if #complete panel.view.kind == {
-        case .DOCUMENT;   current_pointer = panel.view._document.document;
-        case .DIRECTORY;  current_pointer = panel.view._directory.directory;
+        case .DOCUMENT;          current_pointer = panel.view._document.document;
+        case .DIRECTORY_LISTER;  current_pointer = panel.view._directory_lister.directory_lister;
     }
 
     switch_to_view_kind: View_Kind;
@@ -2173,9 +2173,9 @@ hide_panel_view :: (editor: Editor, input: Input, panel: *Panel) {
         }
     }
 
-    for * editor.directories {
+    for * editor.directory_listers {
         if it != current_pointer && it.time_of_last_activation > switch_to_view_time_of_last_activation {
-            switch_to_view_kind    = .DIRECTORY;
+            switch_to_view_kind    = .DIRECTORY_LISTER;
             switch_to_view_pointer = it;
             switch_to_view_time_of_last_activation = it.time_of_last_activation;
         }
@@ -2188,9 +2188,9 @@ hide_panel_view :: (editor: Editor, input: Input, panel: *Panel) {
                 document: *Document = switch_to_view_pointer;
                 panel_set_document(panel, editor, document);
             }
-            case .DIRECTORY; {
-                directory: *Directory = switch_to_view_pointer;
-                panel_set_directory(panel, editor, directory);
+            case .DIRECTORY_LISTER; {
+                directory_lister: *Directory_Lister = switch_to_view_pointer;
+                panel_set_directory_lister(panel, editor, directory_lister);
             }
         }
 
@@ -2243,12 +2243,12 @@ get_panel_directory_path :: (editor: Editor, panel: Panel) -> /* Pointing to und
             }
         }
 
-        case .DIRECTORY; {
-            view := *panel.view._directory;
-            directory := view.directory;
+        case .DIRECTORY_LISTER; {
+            view := *panel.view._directory_lister;
+            directory_lister := view.directory_lister;
 
-            if directory.backing_directory_path.count {
-                directory_path = directory.backing_directory_path;
+            if directory_lister.backing_directory_path.count {
+                directory_path = directory_lister.backing_directory_path;
             }
         }
     }
@@ -2324,20 +2324,20 @@ get_document_name :: (editor: Editor, document: Document) -> string {
     }
 }
 
-get_directory_name :: (editor: Editor, directory: Directory) -> string {
+get_directory_lister_name :: (editor: Editor, directory_lister: Directory_Lister) -> string {
     name_parts := 1;
-    name       := String.path_filename(directory.backing_directory_path);
+    name       := String.path_filename(directory_lister.backing_directory_path);
     if name.count == 0 {
-        name = directory.backing_directory_path;
+        name = directory_lister.backing_directory_path;
     } else {
-        // TODO(jt): @Speed This is slow, and it doesn't help that we also call get_directory_name in a loop. Do better!
-        for editor.directories {
-            if it.locator == directory.locator  continue;
+        // TODO(jt): @Speed This is slow, and it doesn't help that we also call get_directory_lister_name in a loop. Do better!
+        for editor.directory_listers {
+            if it.locator == directory_lister.locator  continue;
             
             it_name, it_name_parts := path_trailing_parts(it.backing_directory_path, name_parts);
             
-            while name != directory.backing_directory_path && it_name != it.backing_directory_path && it_name_parts == name_parts && it_name == name {
-                name, name_parts = path_trailing_parts(directory.backing_directory_path, name_parts + 1);
+            while name != directory_lister.backing_directory_path && it_name != it.backing_directory_path && it_name_parts == name_parts && it_name == name {
+                name, name_parts = path_trailing_parts(directory_lister.backing_directory_path, name_parts + 1);
                 it_name, it_name_parts = path_trailing_parts(it.backing_directory_path, name_parts);
             }
         }
@@ -2981,7 +2981,7 @@ Compilation_Action :: enum {
     DEBUG_PRINT_BYTE_AT_CURSOR;
 }
 
-Directory_Action :: enum {
+Directory_Lister_Action :: enum {
     NONE;
 
     MOVE_UP;
@@ -3088,7 +3088,7 @@ route_event_to_panel :: (editor: *Editor, event: Input_Event, platform: Platform
     if did_execute_action {
         key_map_flush(*editor.document_key_map);
         key_map_flush(*editor.compilation_key_map);
-        key_map_flush(*editor.directory_key_map);
+        key_map_flush(*editor.directory_lister_key_map);
 
         return;
     }
@@ -3096,7 +3096,6 @@ route_event_to_panel :: (editor: *Editor, event: Input_Event, platform: Platform
     if #complete panel.view.kind == {
         case .DOCUMENT; {
             view := *panel.view._document;
-
             document := view.document;
             if !document {
                 return;
@@ -3218,17 +3217,16 @@ route_event_to_panel :: (editor: *Editor, event: Input_Event, platform: Platform
             }
         }
 
-        case .DIRECTORY; {
-            view := *panel.view._directory;
-
-            directory := view.directory;
-            if !directory {
+        case .DIRECTORY_LISTER; {
+            view := *panel.view._directory_lister;
+            directory_lister := view.directory_lister;
+            if !directory_lister {
                 return;
             }
 
-            buffered, action   := key_map_input(*editor.directory_key_map, event);
+            buffered, action   := key_map_input(*editor.directory_lister_key_map, event);
             did_buffer_event   |= buffered;
-            did_execute_action |= execute_directory_action(editor, platform, input, panel, view, directory, action);
+            did_execute_action |= execute_directory_lister_action(editor, platform, input, panel, view, directory_lister, action);
         }
     }
 }
@@ -3265,12 +3263,12 @@ execute_panel_action :: (editor: *Editor, platform: Platform, input: Input, pane
                             panel_init_with_document(right_panel, editor, platform, document);
                         }
                     }
-                    case .DIRECTORY; {
-                        view := *panel.view._directory;
-                        directory := view.directory;
-                        if directory {
+                    case .DIRECTORY_LISTER; {
+                        view := *panel.view._directory_lister;
+                        directory_lister := view.directory_lister;
+                        if directory_lister {
                             right_panel := array_add(*editor.panels);
-                            panel_init_with_directory(right_panel, editor, platform, directory);
+                            panel_init_with_directory_lister(right_panel, editor, platform, directory_lister);
                         }
                     }
                 }
@@ -4274,7 +4272,7 @@ execute_compilation_action :: (editor: *Editor, platform: Platform, input: Input
                         assert(editor.panels.count == 1);
 
                         // The panel is not actually valid, until we set a view (a document or
-                        // directory). We are going to do that soon after, in open_file.
+                        // directory_lister). We are going to do that soon after, in open_file.
                         open_in_panel = array_add(*editor.panels);
                         panel_init(open_in_panel, editor, platform);
 
@@ -4348,15 +4346,15 @@ execute_compilation_action :: (editor: *Editor, platform: Platform, input: Input
     return true, cursor_moved, buffer_changed;
 }
 
-// Panel, view and directory correspond to each other here. Not sure if I like this amount aliasing, but eh?
-execute_directory_action :: (editor: *Editor, platform: Platform, input: Input, panel: *Panel, view: *Directory_View, directory: *Directory, action: Directory_Action) -> executed: bool {
+// Panel, view and directory_lister correspond to each other here. Not sure if I like this amount aliasing, but eh?
+execute_directory_lister_action :: (editor: *Editor, platform: Platform, input: Input, panel: *Panel, view: *Directory_Lister_View, directory_lister: *Directory_Lister, action: Directory_Lister_Action) -> executed: bool {
     original_item_index := view.item_index;
 
     if #complete action == {
         case .NONE;       return false;
 
-        case .MOVE_UP;    view.item_index = clamp(view.item_index - 1, 0, directory.items.count - 1);
-        case .MOVE_DOWN;  view.item_index = clamp(view.item_index + 1, 0, directory.items.count - 1);
+        case .MOVE_UP;    view.item_index = clamp(view.item_index - 1, 0, directory_lister.items.count - 1);
+        case .MOVE_DOWN;  view.item_index = clamp(view.item_index + 1, 0, directory_lister.items.count - 1);
 
         case .OPEN;  #through;
         case .OPEN_IN_OTHER_PANEL; {
@@ -4367,7 +4365,7 @@ execute_directory_action :: (editor: *Editor, platform: Platform, input: Input, 
                     assert(editor.panels.count == 1);
 
                     // The panel is not actually valid, until we set a view (a document or
-                    // directory). We are going to do that soon after, in open_file.
+                    // directory_lister). We are going to do that soon after, in open_file.
                     open_in_panel = array_add(*editor.panels);
                     panel_init(open_in_panel, editor, platform);
 
@@ -4386,26 +4384,26 @@ execute_directory_action :: (editor: *Editor, platform: Platform, input: Input, 
                 }
             }
 
-            item_path := directory.items[view.item_index].text;
-            full_path := String.path_join(directory.backing_directory_path, item_path, separator = "/",, temp);
+            item_path := directory_lister.items[view.item_index].text;
+            full_path := String.path_join(directory_lister.backing_directory_path, item_path, separator = "/",, temp);
 
             open_file(editor, platform, input, full_path, open_in_panel);
         }
 
         case .MARK_ITEM; {
-            table_add(*directory.marked_items, view.item_index, null.*);
-            view.item_index = clamp(view.item_index + 1, 0, directory.items.count - 1);
+            table_add(*directory_lister.marked_items, view.item_index, null.*);
+            view.item_index = clamp(view.item_index + 1, 0, directory_lister.items.count - 1);
         }
         case .UNMARK_ITEM; {
-            table_remove(*directory.marked_items, view.item_index);
-            view.item_index = clamp(view.item_index + 1, 0, directory.items.count - 1);
+            table_remove(*directory_lister.marked_items, view.item_index);
+            view.item_index = clamp(view.item_index + 1, 0, directory_lister.items.count - 1);
         }
 
         case .DELETE_MARKED_ITEMS; {
             // TODO(jt): We should bring up a modal interaction to confirm.
-            for directory.items {
-                if table_find(*directory.marked_items, it_index) {
-                    filename := String.path_join(directory.backing_directory_path, it.text, separator = "/",, temp);
+            for directory_lister.items {
+                if table_find(*directory_lister.marked_items, it_index) {
+                    filename := String.path_join(directory_lister.backing_directory_path, it.text, separator = "/",, temp);
 
                     success  := platform.delete_file(filename);
                     if !success {
@@ -4414,17 +4412,17 @@ execute_directory_action :: (editor: *Editor, platform: Platform, input: Input, 
                 }
             }
 
-            refresh_directory(platform, directory);
+            refresh_directory_lister(platform, directory_lister);
         }
 
-        case .REFRESH;  refresh_directory(platform, directory);
+        case .REFRESH;  refresh_directory_lister(platform, directory_lister);
         case .HIDE;     hide_panel_view(editor, input, panel);
 
         case .ADD_PROJECT_DIRECTORY; {
             // TODO(jt): Also guard against one project directory being a prefix of another.
-            if !array_find(editor.project_directories, directory.backing_directory_path) {
+            if !array_find(editor.project_directories, directory_lister.backing_directory_path) {
                 // TODO(jt): @Leak Not a big problem, but still a leak.
-                project_directory := arena_push_string(editor.arena, directory.backing_directory_path);
+                project_directory := arena_push_string(editor.arena, directory_lister.backing_directory_path);
                 array_add(*editor.project_directories, project_directory);
 
                 editor_log(editor, "Added project directory: %", project_directory);
@@ -4434,8 +4432,8 @@ execute_directory_action :: (editor: *Editor, platform: Platform, input: Input, 
 
         }
         case .REMOVE_PROJECT_DIRECTORY; {
-            if array_unordered_remove_by_value(*editor.project_directories, directory.backing_directory_path) {
-                editor_log(editor, "Removed project_directory", directory.backing_directory_path);
+            if array_unordered_remove_by_value(*editor.project_directories, directory_lister.backing_directory_path) {
+                editor_log(editor, "Removed project_directory", directory_lister.backing_directory_path);
             } else {
                 editor_log(editor, "(Wasn't a project directory)");
             }
@@ -4525,9 +4523,9 @@ update_panel_for_mouse :: (editor: *Editor, platform: Platform, input: Input, pa
                     view.flags |= .CLAMP_CURSOR_TO_SCROLL;
                     view.flags |= .RECEIVED_MOUSE_INTERACTION;
                 }
-                case .DIRECTORY; {
-                    view := *panel.view._directory;
-                    target.y = clamp(target.y, 0, cell_h * cast(f64, view.directory.items.count - 1));
+                case .DIRECTORY_LISTER; {
+                    view := *panel.view._directory_lister;
+                    target.y = clamp(target.y, 0, cell_h * cast(f64, view.directory_lister.items.count - 1));
 
                     view.flags |= .CLAMP_ITEM_INDEX_TO_SCROLL;
                     // view.flags |= .RECEIVED_MOUSE_INTERACTION;
@@ -4671,21 +4669,21 @@ update_panel_for_mouse :: (editor: *Editor, platform: Platform, input: Input, pa
                 view.flags |= .RECEIVED_MOUSE_INTERACTION;
             }
 
-            case .DIRECTORY; {
-                view := *panel.view._directory;
-                directory := view.directory;
+            case .DIRECTORY_LISTER; {
+                view := *panel.view._directory_lister;
+                directory_lister := view.directory_lister;
 
                 //
-                // Mouse selection and multiclicking in DIRECTORY views
+                // Mouse selection and multiclicking in DIRECTORY_LISTER views
                 //
                 // For selection, we allow the mouse to overshoot by clamping, but to confirm, the mouse must be in bounds.
                 //
                 row := cast(s64, floor((mouse.y + panel.scroll.value.y) / cell_h));
-                view.item_index = clamp(row, 0, directory.items.count - 1);
+                view.item_index = clamp(row, 0, directory_lister.items.count - 1);
 
-                if row >= 0 && row < directory.items.count {
+                if row >= 0 && row < directory_lister.items.count {
                     if editor.input_state.mb_left_multiclicks >= 2 {
-                        execute_directory_action(editor, platform, input, panel, view, directory, .OPEN);
+                        execute_directory_lister_action(editor, platform, input, panel, view, directory_lister, .OPEN);
                     }
                 }
 
@@ -4867,18 +4865,18 @@ update_panel :: (editor: *Editor, platform: Platform, input: Input, panel: *Pane
             view.flags &= ~.TRANSIENT;
         }
 
-        case .DIRECTORY; {
-            view := *panel.view._directory;
-            directory := view.directory;
+        case .DIRECTORY_LISTER; {
+            view := *panel.view._directory_lister;
+            directory_lister := view.directory_lister;
 
-            if !directory {
+            if !directory_lister {
                 return wants_this_frame, wants_next_frame;
             }
 
-            // Because other panels could have edited the same directory before this code runs (either this
+            // Because other panels could have edited the same directory_lister before this code runs (either this
             // frame, if they ran before us in the loop, or in the previous frame, if they ran after), we
             // need to make sure the index is still valid.
-            view.item_index = clamp(view.item_index, 0, directory.items.count - 1);
+            view.item_index = clamp(view.item_index, 0, directory_lister.items.count - 1);
 
             item_index_y := cast(f64, view.item_index) * cell_h;
 
@@ -5373,22 +5371,22 @@ draw_panel :: (editor: *Editor, input: Input, render_commands: *[..] Render_Comm
             }
         }
 
-        case .DIRECTORY; {
-            view      := *panel.view._directory;
-            directory := view.directory;
-            if !directory {
+        case .DIRECTORY_LISTER; {
+            view := *panel.view._directory_lister;
+            directory_lister := view.directory_lister;
+            if !directory_lister {
                 // TODO(jt): Draw something in empty views?
                 return;
             }
 
-            viewport_line0 := clamp(cast(s64, floor(viewport_y0 / cell_h)), 0, directory.items.count - 1);
-            viewport_line1 := clamp(cast(s64, ceil(viewport_y1 / cell_h)), 0, directory.items.count - 1);
+            viewport_line0 := clamp(cast(s64, floor(viewport_y0 / cell_h)), 0, directory_lister.items.count - 1);
+            viewport_line1 := clamp(cast(s64, ceil(viewport_y1 / cell_h)), 0, directory_lister.items.count - 1);
 
             // Because we always insert parent links, there's always at least two items, but we bounds check
             // for good measure.
-            if directory.items.count {
+            if directory_lister.items.count {
                 for viewport_line0..viewport_line1 {
-                    item := *directory.items[it];
+                    item := *directory_lister.items[it];
 
                     line_y_world  := cast(f64, it) * cell_h;
                     line_y_screen := panel_content_y + cast(f32, line_y_world - panel.scroll.value.y);
@@ -5399,9 +5397,9 @@ draw_panel :: (editor: *Editor, input: Input, render_commands: *[..] Render_Comm
 
                     if it == view.item_index {
                         if panel_is_active {
-                            draw_rect(render_commands, line_rect_screen, editor.theme.directory_line_color);
+                            draw_rect(render_commands, line_rect_screen, editor.theme.directory_lister_line_color);
 
-                            if editor.theme.invert_color_under_selected_directory_line {
+                            if editor.theme.invert_color_under_selected_directory_lister_line {
                                 invert_range := array_add(*invert_ranges);
                                 invert_range.x0 = 0;
                                 invert_range.x1 = S64_MAX; // @Hack We want to invert the whole line anyway.
@@ -5412,10 +5410,10 @@ draw_panel :: (editor: *Editor, input: Input, render_commands: *[..] Render_Comm
                             right:  Rect = { r.x1 - 1, r.y0,     r.x1,     r.y1 };
                             top:    Rect = { r.x0,     r.y0,     r.x1,     r.y0 + 1 };
                             bottom: Rect = { r.x0,     r.y1 - 1, r.x1,     r.y1 };
-                            draw_rect(render_commands, left, editor.theme.directory_line_color);
-                            draw_rect(render_commands, right, editor.theme.directory_line_color);
-                            draw_rect(render_commands, top, editor.theme.directory_line_color);
-                            draw_rect(render_commands, bottom, editor.theme.directory_line_color);
+                            draw_rect(render_commands, left, editor.theme.directory_lister_line_color);
+                            draw_rect(render_commands, right, editor.theme.directory_lister_line_color);
+                            draw_rect(render_commands, top, editor.theme.directory_lister_line_color);
+                            draw_rect(render_commands, bottom, editor.theme.directory_lister_line_color);
                         }
                     }
 
@@ -5427,16 +5425,15 @@ draw_panel :: (editor: *Editor, input: Input, render_commands: *[..] Render_Comm
 
                     scissor := rect_from_point_and_size(panel_content_x, 0.0, panel_content_w, panel_h);
 
-                    color   := editor.theme.directory_item_text_color;
-                    variant := editor.theme.directory_item_text_variant;
-                    if table_find(*directory.marked_items, it) {
-                        color   = editor.theme.directory_item_text_color_marked;
-                        variant = editor.theme.directory_item_text_variant_marked;
+                    color   := editor.theme.directory_lister_item_text_color;
+                    variant := editor.theme.directory_lister_item_text_variant;
+                    if table_find(*directory_lister.marked_items, it) {
+                        color   = editor.theme.directory_lister_item_text_color_marked;
+                        variant = editor.theme.directory_lister_item_text_variant_marked;
                     }
                     
                     left_part  := item.text;
                     right_part := tprint("% %", temp_right_pad(tprint_size(item.size), 10), ifx item.is_directory then "directory" else "         ");
-                    // right_part := ifx item.is_directory then "directory " else temp_right_pad(tprint_size(item.size), 10);
 
                     _font_layout_and_draw_text(*editor.font, left_part,
                                                render_commands, atlas_update_regions,
@@ -5469,11 +5466,11 @@ draw_panel :: (editor: *Editor, input: Input, render_commands: *[..] Render_Comm
                 item_index := view.item_index;
 
                 percent := 100;
-                if directory.items.count > 1 {
-                    percent = cast(s64, 100.0 * cast(f32, item_index) / cast(f32, directory.items.count - 1));
+                if directory_lister.items.count > 1 {
+                    percent = cast(s64, 100.0 * cast(f32, item_index) / cast(f32, directory_lister.items.count - 1));
                 }
 
-                directory_name := get_directory_name(editor, directory);
+                directory_name := get_directory_lister_name(editor, directory_lister);
 
                 MARGIN :: 2;
                 
@@ -5716,13 +5713,12 @@ open_file :: (editor: *Editor, platform: Platform, input: Input, file_path: stri
         if success {
             canonicalize_path(*file_absolute_path);
 
-            directory, directory_added := find_or_add_directory(editor, platform, file_absolute_path);
+            directory_lister, directory_lister_added := find_or_add_directory_lister(editor, platform, file_absolute_path);
 
             // Refresh regardless of whether we already had the directory listed, so that we show new data.
-            // TODO(jt): We should watch changes in the directory and periodically refresh its contents.
-            refresh_directory(platform, directory);
+            refresh_directory_lister(platform, directory_lister);
 
-            panel_set_directory(panel, editor, directory);
+            panel_set_directory_lister(panel, editor, directory_lister);
             
             editor_log(editor, "Opened directory %", file_absolute_path);
         } else {
@@ -5950,8 +5946,8 @@ get_working_directory_for_active_view :: (editor: Editor, search_for_project: bo
     }
 
     if #complete panel.view.kind == {
-        case .DOCUMENT;   working_directory = panel.view._document.document.backing_directory_path;
-        case .DIRECTORY;  working_directory = panel.view._directory.directory.backing_directory_path;
+        case .DOCUMENT;          working_directory = panel.view._document.document.backing_directory_path;
+        case .DIRECTORY_LISTER;  working_directory = panel.view._directory_lister.directory_lister.backing_directory_path;
     }
 
     if working_directory.count == 0 {
@@ -6005,30 +6001,30 @@ ensure_directory :: (editor: *Editor, platform: Platform, _path: string) {
     }
 }
 
-refresh_directory :: (platform: Platform, directory: *Directory) {
-    array_reset(*directory.items);
-    table_reset(*directory.marked_items);
-    arena_pop_to_mark(directory.arena, directory.arena_base_data_mark);
+refresh_directory_lister :: (platform: Platform, directory_lister: *Directory_Lister) {
+    array_reset(*directory_lister.items);
+    table_reset(*directory_lister.marked_items);
+    arena_pop_to_mark(directory_lister.arena, directory_lister.arena_base_data_mark);
 
     {
-        self_dir := array_add(*directory.items);
+        self_dir := array_add(*directory_lister.items);
         self_dir.text = ".";
         // self_dir.is_symlink = true; ?
         self_dir.is_directory = true;
 
-        parent_dir := array_add(*directory.items);
+        parent_dir := array_add(*directory_lister.items);
         parent_dir.text = "..";
         // parent_dir.is_symlink = true; ?
         parent_dir.is_directory = true;
     }
 
-    file_list := platform.list_directory(directory.backing_directory_path, recursive = false, list_files = true, list_directories = true, ignore_directories = [],, temp);
+    file_list := platform.list_directory(directory_lister.backing_directory_path, recursive = false, list_files = true, list_directories = true, ignore_directories = [],, temp);
     for file_list {
         s := "";
         if it.name.count {
-            s = arena_push_string(directory.arena, it.name);
+            s = arena_push_string(directory_lister.arena, it.name);
 
-            item := array_add(*directory.items);
+            item := array_add(*directory_lister.items);
             item.text = s;
             item.size = it.size;
             
@@ -6120,11 +6116,11 @@ find_or_add_document :: (editor: *Editor, platform: Platform, kind: Document.Kin
     return pointer, true;
 }
 
-find_or_add_directory :: (editor: *Editor, platform: Platform, _backing_directory_path: string) -> *Directory, added: bool {
+find_or_add_directory_lister :: (editor: *Editor, platform: Platform, _backing_directory_path: string) -> *Directory_Lister, added: bool {
     sanity_assert(!String.ends_with(_backing_directory_path, "/"));
     backing_directory_path := String.trim_right(_backing_directory_path, "/");
 
-    for * editor.directories {
+    for * editor.directory_listers {
         if it.backing_directory_path != backing_directory_path  continue;
 
         it.time_of_last_activation = editor.input_state.time;
@@ -6135,23 +6131,23 @@ find_or_add_directory :: (editor: *Editor, platform: Platform, _backing_director
     debug_label_name := String.path_filename(backing_directory_path);
 
     // TODO(jt): @Leak The sprint below leaks into perm.
-    directory_arena := make_arena(editor, platform, .MEDIUM, sprint("% (Directory)", debug_label_name,, arena_allocator(editor.arena)));
+    directory_lister_arena := make_arena(editor, platform, .MEDIUM, sprint("% (Directory Lister)", debug_label_name,, arena_allocator(editor.arena)));
 
-    directory: Directory;
-    directory.time_of_last_activation = editor.input_state.time;
+    directory_lister: Directory_Lister;
+    directory_lister.time_of_last_activation = editor.input_state.time;
 
-    directory.arena = directory_arena;
+    directory_lister.arena = directory_lister_arena;
     if backing_directory_path.count {
-        directory.backing_directory_path = arena_push_string(directory_arena, backing_directory_path);
+        directory_lister.backing_directory_path = arena_push_string(directory_lister_arena, backing_directory_path);
     }
 
-    directory.arena_base_data_mark = arena_get_mark(directory_arena);
+    directory_lister.arena_base_data_mark = arena_get_mark(directory_lister_arena);
 
-    directory.items.allocator = arena_allocator(directory_arena);
+    directory_lister.items.allocator = arena_allocator(directory_lister_arena);
 
-    directory.marked_items.allocator = arena_allocator(directory_arena);
+    directory_lister.marked_items.allocator = arena_allocator(directory_lister_arena);
 
-    locator, pointer := bucket_array_add(*editor.directories, directory);
+    locator, pointer := bucket_array_add(*editor.directory_listers, directory_lister);
     pointer.locator = locator;
 
     return pointer, true;
@@ -6172,16 +6168,16 @@ close_document :: (editor: *Editor, input: Input, document: *Document) {
         }
     }
 
-    for * editor.directories {
+    for * editor.directory_listers {
         if it.time_of_last_activation > thing_to_show_time {
             thing_to_show = it;
-            thing_to_show_kind = .DIRECTORY;
+            thing_to_show_kind = .DIRECTORY_LISTER;
             thing_to_show_time = it.time_of_last_activation;
         }
     }
 
-    // Find a document/directory with time_of_last_activation > 0. If we don't, we either have no
-    // documents/directories (bad, becuase at least *scratch* shouldn't be closeable), or their
+    // Find a document/directory_lister with time_of_last_activation > 0. If we don't, we either have no
+    // documents/directory_lister (bad, becuase at least *scratch* shouldn't be closeable), or their
     // time_of_last_activation was not properly set everywhere it should be. We could do a fallback
     // here to find ANYTHING.  -jt, 25 July 2026.
     assert(thing_to_show != null);
@@ -6196,8 +6192,8 @@ close_document :: (editor: *Editor, input: Input, document: *Document) {
                     panel_set_document(it, editor, thing_to_show);
                     recenter_panel(it, editor, input, force_center = true, skip_interpolation = true);
                 }
-                case .DIRECTORY; {
-                    panel_set_directory(it, editor, thing_to_show);
+                case .DIRECTORY_LISTER; {
+                    panel_set_directory_lister(it, editor, thing_to_show);
                     recenter_panel(it, editor, input, force_center = true, skip_interpolation = true);
                 }
             }
@@ -6215,8 +6211,8 @@ close_document :: (editor: *Editor, input: Input, document: *Document) {
     bucket_array_remove(*editor.documents, locator);
 }
 
-close_directory :: (editor: *Editor, input: Input, directory: *Directory) {
-    editor_log(editor, "Closing directory %", directory.backing_directory_path);
+close_directory_lister :: (editor: *Editor, input: Input, directory_lister: *Directory_Lister) {
+    editor_log(editor, "Closing directory lister %", directory_lister.backing_directory_path);
 
     thing_to_show: *void;
     thing_to_show_kind: View_Kind;
@@ -6230,10 +6226,10 @@ close_directory :: (editor: *Editor, input: Input, directory: *Directory) {
         }
     }
 
-    for * editor.directories {
-        if it != directory && it.time_of_last_activation > thing_to_show_time {
+    for * editor.directory_listers {
+        if it != directory_lister && it.time_of_last_activation > thing_to_show_time {
             thing_to_show = it;
-            thing_to_show_kind = .DIRECTORY;
+            thing_to_show_kind = .DIRECTORY_LISTER;
             thing_to_show_time = it.time_of_last_activation;
         }
     }
@@ -6243,29 +6239,29 @@ close_directory :: (editor: *Editor, input: Input, directory: *Directory) {
 
     // Make sure nobody references the directory anymore.
     for * editor.panels {
-        if it.view.kind == .DIRECTORY && it.view._directory.directory == directory {
-            it.view._directory.directory = null; // So that the panel_set_xyz routines don't try to read from it.
+        if it.view.kind == .DIRECTORY_LISTER && it.view._directory_lister.directory_lister == directory_lister {
+            it.view._directory_lister.directory_lister = null; // So that the panel_set_xyz routines don't try to read from it.
 
             if #complete thing_to_show_kind == {
                 case .DOCUMENT; {
                     panel_set_document(it, editor, thing_to_show);
                     recenter_panel(it, editor, input, force_center = true, skip_interpolation = true);
                 }
-                case .DIRECTORY; {
-                    panel_set_directory(it, editor, thing_to_show);
+                case .DIRECTORY_LISTER; {
+                    panel_set_directory_lister(it, editor, thing_to_show);
                     recenter_panel(it, editor, input, force_center = true, skip_interpolation = true);
                 }
             }
         }
     }
 
-    // Release arena. Can't touch anything dynamically allocated on the directory after.
-    arena_deinit(directory.arena);
+    // Release arena. Can't touch anything dynamically allocated on the directory_lister after.
+    arena_deinit(directory_lister.arena);
 
-    locator := directory.locator;
+    locator := directory_lister.locator;
 
     // Remove directory itself.
-    bucket_array_remove(*editor.directories, locator);
+    bucket_array_remove(*editor.directory_listers, locator);
 }
 
 document_get_comment_style :: (document: Document) -> /* Static */ line: string, block_start: string, block_end: string {
@@ -6305,7 +6301,7 @@ document_change_lang :: (document: *Document, lang: Document.Lang) {
     document_update_tokens(document);
 }
 
-// WARNING: At the moment, panels without views (documents/directories) are invalid, so only use this
+// WARNING: At the moment, panels without views (documents/directory_listers) are invalid, so only use this
 // if you know you are going to set the view soon after.
 panel_init :: (panel: *Panel, editor: *Editor, platform: Platform) {
     panel.arena = make_arena(editor, platform, .LARGE, "Panel"); // TODO(jt): Better debug_label.
@@ -6319,9 +6315,9 @@ panel_init_with_document :: (panel: *Panel, editor: *Editor, platform: Platform,
     panel_set_document(panel, editor, document);
 }
 
-panel_init_with_directory :: (panel: *Panel, editor: *Editor, platform: Platform, directory: *Directory) {
+panel_init_with_directory_lister :: (panel: *Panel, editor: *Editor, platform: Platform, directory_lister: *Directory_Lister) {
     panel_init(panel, editor, platform);
-    panel_set_directory(panel, editor, directory);
+    panel_set_directory_lister(panel, editor, directory_lister);
 }
 
 // Don't use the panel after calling this!
@@ -6350,11 +6346,11 @@ panel_set_document :: (panel: *Panel, editor: Editor, document: *Document) {
                 view.document.cursors_cold = view.cursors;
             }
         }
-        case .DIRECTORY; {
-            view := *panel.view._directory;
+        case .DIRECTORY_LISTER; {
+            view := *panel.view._directory_lister;
 
-            if view.directory {
-                view.directory.item_index_cold = view.item_index;
+            if view.directory_lister {
+                view.directory_lister.item_index_cold = view.item_index;
             }
         }
     }
@@ -6382,10 +6378,10 @@ panel_set_document :: (panel: *Panel, editor: Editor, document: *Document) {
     document.time_of_last_activation = editor.input_state.time;
 }
 
-panel_set_directory :: (panel: *Panel, editor: Editor, directory: *Directory) {
+panel_set_directory_lister :: (panel: *Panel, editor: Editor, directory_lister: *Directory_Lister) {
     // For now, each panel must have the underlying thing attached.
     // We may later relax this and show default background, or something.
-    assert(directory != null);
+    assert(directory_lister != null);
 
     panel_content_changed := true;
 
@@ -6398,31 +6394,31 @@ panel_set_directory :: (panel: *Panel, editor: Editor, directory: *Directory) {
                 view.document.cursors_cold = view.cursors;
             }
         }
-        case .DIRECTORY; {
-            view := *panel.view._directory;
+        case .DIRECTORY_LISTER; {
+            view := *panel.view._directory_lister;
 
-            if view.directory == directory {
-                // Don't reset scroll, item_index, etc, if we are setting the same directory.
+            if view.directory_lister == directory_lister {
+                // Don't reset scroll, item_index, etc, if we are setting the same directory lister.
                 panel_content_changed = false;
             }
 
-            if view.directory {
-                view.directory.item_index_cold = view.item_index;
+            if view.directory_lister {
+                view.directory_lister.item_index_cold = view.item_index;
             }
         }
     }
 
     if panel_content_changed {
-        panel.view.kind = .DIRECTORY;
-        view := *panel.view._directory;
-        view.directory = directory;
+        panel.view.kind = .DIRECTORY_LISTER;
+        view := *panel.view._directory_lister;
+        view.directory_lister = directory_lister;
 
-        view.item_index = clamp(directory.item_index_cold, 0, directory.items.count);
+        view.item_index = clamp(directory_lister.item_index_cold, 0, directory_lister.items.count);
 
         interpolation_init(*panel.scroll, { 0, 0 });
     }
 
-    directory.time_of_last_activation = editor.input_state.time;
+    directory_lister.time_of_last_activation = editor.input_state.time;
 }
 
 strip_whitespace :: (buffer: *Text_Buffer, cursors: *Text_Cursors) -> buffer_changed: bool {
@@ -6544,8 +6540,8 @@ recenter_panel :: (panel: *Panel, editor: Editor, input: Input, force_center := 
 
     y: f32;
     if #complete panel.view.kind == {
-        case .DOCUMENT;   y = panel.view._document.cursors.c0.y * editor.font.line_height_in_pixels;
-        case .DIRECTORY;  y = panel.view._directory.item_index * editor.font.line_height_in_pixels;
+        case .DOCUMENT;          y = panel.view._document.cursors.c0.y * editor.font.line_height_in_pixels;
+        case .DIRECTORY_LISTER;  y = panel.view._directory_lister.item_index * editor.font.line_height_in_pixels;
     }
 
     top    := y;
@@ -6598,9 +6594,9 @@ scroll_panel_up_one_screen :: (panel: *Panel, editor: Editor, input: Input, cell
                 view.selecting = false;
             }
         }
-        case .DIRECTORY; {
-            view := *panel.view._directory;
-            view.item_index = clamp(view.item_index - delta, 0, view.directory.items.count - 1);
+        case .DIRECTORY_LISTER; {
+            view := *panel.view._directory_lister;
+            view.item_index = clamp(view.item_index - delta, 0, view.directory_lister.items.count - 1);
 
             view.flags |= .CLAMP_SCROLL_TO_ITEM_INDEX;
         }
@@ -6624,9 +6620,9 @@ scroll_panel_down_one_screen :: (panel: *Panel, editor: Editor, input: Input, ce
                 view.selecting = false;
             }
         }
-        case .DIRECTORY; {
-            view := *panel.view._directory;
-            view.item_index = clamp(view.item_index + delta, 0, view.directory.items.count - 1);
+        case .DIRECTORY_LISTER; {
+            view := *panel.view._directory_lister;
+            view.item_index = clamp(view.item_index + delta, 0, view.directory_lister.items.count - 1);
 
             view.flags |= .CLAMP_SCROLL_TO_ITEM_INDEX;
         }

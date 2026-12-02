@@ -42,13 +42,13 @@ init :: (editor: *Editor, platform: Platform, input: Input) {
                 starting_path = tprint("%/", document.backing_directory_path);
             }
         }
-        case .DIRECTORY; {
-            view := *panel.view._directory;
-            directory := view.directory;
+        case .DIRECTORY_LISTER; {
+            view := *panel.view._directory_lister;
+            directory_lister := view.directory_lister;
 
-            if directory.backing_directory_path.count {
-                sanity_assert(!String.ends_with(directory.backing_directory_path, "/"));
-                starting_path = tprint("%/", directory.backing_directory_path);
+            if directory_lister.backing_directory_path.count {
+                sanity_assert(!String.ends_with(directory_lister.backing_directory_path, "/"));
+                starting_path = tprint("%/", directory_lister.backing_directory_path);
             }
         }
     }

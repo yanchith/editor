@@ -51,8 +51,8 @@ update :: (editor: *Editor, platform: Platform, input: Input, buffer_changed: bo
 
         current_thing: *void = null;
         if #complete panel.view.kind == {
-            case .DOCUMENT;  current_thing = panel.view._document.document;
-            case .DIRECTORY;   current_thing = panel.view._directory.directory;
+            case .DOCUMENT;          current_thing = panel.view._document.document;
+            case .DIRECTORY_LISTER;  current_thing = panel.view._directory_lister.directory_lister;
         }
 
         for * editor.documents {
@@ -91,14 +91,14 @@ update :: (editor: *Editor, platform: Platform, input: Input, buffer_changed: bo
             }
         }
 
-        for * editor.directories {
+        for * editor.directory_listers {
             // Select the most recent directory. (This is hopefully the current view.)
             if it.time_of_last_activation > max_time_of_last_activation {
                 max_time_of_last_activation = it.time_of_last_activation;
                 mp.item_index = mp.items.count;
             }
 
-            directory_name := get_directory_name(editor, it); // TODO(jt): @Speed The name deduplication is quadratic!
+            directory_name := get_directory_lister_name(editor, it); // TODO(jt): @Speed The name deduplication is quadratic!
 
             found, found_indices := line_search(directory_name, search_parts, smartcase,, temp);
             if found {
@@ -117,7 +117,7 @@ update :: (editor: *Editor, platform: Platform, input: Input, buffer_changed: bo
                 item.highlight_x1 = x0 + search_part1_char_count;
 
                 userdata := arena_push(mp.items_arena, Close_View_Item_Userdata);
-                userdata.kind = .DIRECTORY;
+                userdata.kind = .DIRECTORY_LISTER;
                 userdata.pointer = it;
 
                 item.userdata = userdata;
@@ -208,11 +208,11 @@ confirm :: (editor: *Editor, platform: Platform, input: Input) -> buffer_changed
                 }
             }
 
-            case .DIRECTORY; {
-                directory: *Directory = userdata.pointer;
+            case .DIRECTORY_LISTER; {
+                directory_lister: *Directory_Lister = userdata.pointer;
 
                 // TODO(jt): Unwatch directory, if we start watching them?
-                close_directory(editor, input, directory);
+                close_directory_lister(editor, input, directory_lister);
             }
         }
     }
