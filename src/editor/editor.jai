@@ -79,7 +79,7 @@ TODO(jt): Roadmap:
 
 ... after alpha ...
 
-- [~] OPEN_FILE_IN_PROJECT and SEARCH_IN_PROJECT should be configurable to ignore paths (contents of .git, build directories...) ; still missing per-project config
+- [X] OPEN_FILE_IN_PROJECT and SEARCH_IN_PROJECT should be configurable to ignore paths (contents of .git, build directories...)
 - [ ] Nonblocking reading of process data (compilation, open_file_in_project, search_project)
 - [X] C-: or double-click (expand region)
 - [X] Triple click to select line. (expand to line)
@@ -92,11 +92,10 @@ TODO(jt): Roadmap:
 - [ ] q to hide *messages* (but we don't have a special event routing for messages and we'd like to not create one)
 - [X] C-x s save_all_documents
 - [ ] align: aligns selection on first occurence of string
-- [ ] search_and_replace should preserve capitalization (camelCase, PamelCase, UPPER_CASE, lower_case)
+- [ ] SEARCH_AND_REPLACE should preserve capitalization (camelCase, PascalCase, UPPER_CASE, lower_case)
 - [X] Compilation links for C# (dotnet build) and TypeScript (tsc): <filepath>(<line>,<col>)
 - [X] Mouse interaction in the mini panel (text selection, item clicking)
 - [X] Mouse interaction in the modal interaction (text selection)
-- [ ] Mouse interaction in the mode line (click change view, lang, crlf, indentation level)
 - [ ] Keep displaying (and updating) panel selection while SEARCH is active.
 - [ ] SEARCH should highlight all matches in the current view, not just the first one on the line.
 - [X] Animate scrolling in mini panel.
@@ -111,8 +110,10 @@ TODO(jt): Roadmap:
 - [ ] Load System fonts
 - [ ] Multiple Cursors
 - [ ] Line wrapping
+- [ ] Emacs-like kill ring
 - [ ] Rectangle selection, kill/yank, insert
 - [ ] Regexp search/replace
+- [ ] Writing CRLF and CRLF navigation (cursor movement should treat CRLF as a whole). Consider supporting mixed line endings.
 - [ ] Fix message translation. Handle arbitrary keyboard layouts (like bepo), AltGr, correctly translate as though alt/shift were not pressed, etc.
 - [ ] Language: HLSL
 - [ ] Language: Slang
@@ -123,30 +124,28 @@ TODO(jt): Roadmap:
 - [X] Language: C#
 - [ ] Language: Odin
 - [ ] Language: Lua
-- [ ] Language: Java
 - [ ] Language: Python
+- [ ] Language: Java
 - [ ] Theme: Solarized Light
 - [ ] Theme: Solarized Dark
 - [ ] Theme: Visual Studio Dark
 - [ ] Theme: Delphi
-- [ ] Emacs-like kill ring
-- [ ] Render subtle symbols for whitespace characters (space, tab, cr, lf)
+- [ ] Mouse interaction in the mode line: click to change view, lang, line ending, indentation level...
+- [ ] Render subtle symbols for whitespace characters (space, tab, cr, lf). Configurable, but bare CR is useful to have on.
 - [ ] Support for dropping files into the window
 - [ ] Move most of :Config tagged things into editor.config.
 - [ ] Move themes into editor.config.
 - [ ] OPEN_CONFIG_FILE and OPEN_CONFIG_DIRECTORY commands.
-- [ ] Pretty things: blinking cursor, cursor trail, round corners for cursor&selection, scrollbars...
+- [ ] Pretty things: blinking cursor, cursor trail, round corners for cursor&selection, scrollbars, minimap...
 - [ ] Flash pasted text
 - [ ] Flash text inserted by undo/redo
-- [ ] Writing CRLF and CRLF navigation (cursor movement should skip over the CRLF as a whole). Consider supporting mixed line endings.
-- [ ] Special rendering for CRLF in documents with mixed line endings. Bare CR still gets ugly replacement-char rendering.
-- [ ] Configurable limits: max_filesize_to_open, max_filesize_to_watch (unless we make speed improvements), max_filesize_to_presume_utf8
+- [ ] Configurable limits: max_filesize_to_open_without_warning, max_filesize_to_presume_utf8
 - [ ] Other panel navigation for documents, *compilation*, maybe directory?
 - [ ] describe_command
 
 ... after beta ...
 
-- [ ] Proper projects: editor.projectconfig, build command (which if we have, we can remove compile_in_project_or_directory), search ignore list, (regex) find/replace.
+- [ ] Proper projects: editor.projectconfig, project build command, project_search_ignore_directories, project search_and_replace.
 - [ ] 4coder-like poor man's hex mode - substitute binary for escaped hex codes (e.g. 255 -> /ff) during layout and position calculation.
 - [ ] Hex mode view
 - [ ] if (0) and #if 0 produce desaturated syntax highlighting
