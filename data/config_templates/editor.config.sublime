@@ -125,7 +125,7 @@ b                                      = refresh
 Ctrl-b                                 = refresh
 <escape>                               = hide
 
-[keybinds.listing]
+[keybinds.directory]
 
 <up>                                   = move_up
 <down>                                 = move_down
