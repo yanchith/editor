@@ -537,10 +537,17 @@ main :: () {
         is_directory, success := File_Utilities.is_directory(path);
         return success && is_directory;
     }
-    platform.file_modification_time_and_size = (path: string) -> bool, Apollo_Time, s64 {
+    platform.file_modification_time_and_size = (path: string) -> success: bool, Apollo_Time, s64 {
         modtime, size, exists := File_Utilities.file_modtime_and_size(path);
         return exists, modtime, size;
     }
+    platform.rename_file = (old_path: string, new_path: string) -> success: bool {
+        return File_Utilities.atomic_file_replace_or_just_rename_if_destination_file_does_not_exist(old_path, new_path);
+    }
+    platform.copy_file = (old_path: string, new_path: string) -> success: bool {
+        return File_Utilities.copy_file(old_path, new_path);
+    }
+    
     platform.read_file = (path: string) -> success: bool, [] u8 {
         // TODO(jt): @Bug On Windows we can't read our last log, because we already have it open.
         // It is possible to mess with the permissions such that the second open and read works,

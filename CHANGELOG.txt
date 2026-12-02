@@ -20,6 +20,8 @@ New features:
   *scratch* or *messages* will start in the provided working directory.
 - Directory listers now display file size and type.
 - The make_directory command can create a new directory from a directory lister.
+- The rename_file and copy_file command can now be executed in a directory lister. For now, these only operate the selected file,
+  but will in future work with marked files too. Additionally, copy_file can only copy files for now, not directories.
 - The delete_marked_items command now logs deleted things.
 
 Speed improvements:

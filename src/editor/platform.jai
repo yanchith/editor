@@ -34,9 +34,14 @@ Platform :: struct {
 
     get_absolute_path:               (path: string) -> success: bool, string;
 
+    // These file ops work also on directories.
     file_exists:                     (path: string) -> bool;
     file_is_directory:               (path: string) -> bool;
-    file_modification_time_and_size: (path: string) -> bool, Apollo_Time, s64;
+    file_modification_time_and_size: (path: string) -> success: bool, Apollo_Time, s64;
+    rename_file:                     (old_path: string, new_path: string) -> success: bool;
+    copy_file:                       (old_path: string, new_path: string) -> success: bool;
+    
+    // These file ops do not work on directories.
     read_file:                       (path: string) -> success: bool, [] u8;
     write_file:                      (path: string, data: [] u8) -> success: bool;
     delete_file:                     (path: string) -> success: bool;

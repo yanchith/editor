@@ -8,7 +8,7 @@ modal_interaction_make_directory_procs: Modal_Interaction_Procs = {
 
 #scope_file
 
-get_action_text :: (editor: *Editor, platform: Platform, input: Input) -> /* Temporary_Storage or Static */ string {
+get_action_text :: (editor: *Editor, platform: Platform, input: Input) -> /* Static */ string {
     return "Make directory: ";
 }
 

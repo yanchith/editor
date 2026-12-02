@@ -13,7 +13,6 @@ TODO(jt): Known serious bugs:
 TODO(jt): HMN Beta Week feedback:
 
 - Bug/Missing feature: execute arbitrary bash in compile_*. Can we at least support this on Unix? Windows might be tricky.
-- Missing features: Creating files and directories in directory listers. Creating directories (+). Renaming files and directories (R). Moving files and directories (C).
 - Allow people to configure the size of the window: maximized/fullscreen/XDIMxYDIM.
 
 TODO(jt): Roadmap:
@@ -227,6 +226,7 @@ operator==     :: Math.operator==;
 #load "modal_interaction_search_and_replace.jai";
 #load "modal_interaction_go_to_line.jai";
 #load "modal_interaction_make_directory.jai";
+#load "modal_interaction_rename_or_copy_file.jai";
 #load "modal_interaction_compile.jai";
 #load "modal_interaction_benchgen.jai";
 #load "modal_interaction_confirm.jai";
@@ -2997,8 +2997,8 @@ Directory_Lister_Action :: enum {
     DELETE_MARKED_ITEMS;
 
     MAKE_DIRECTORY;
-    // COPY_FILE;
-    // RENAME_FILE;
+    RENAME_FILE;
+    COPY_FILE;
     
     REFRESH;
     HIDE;
@@ -4451,6 +4451,15 @@ execute_directory_lister_action :: (editor: *Editor, platform: Platform, input: 
         }
         
         case .MAKE_DIRECTORY;  open_modal_interaction(editor, platform, input, modal_interaction_make_directory_procs);
+        case .RENAME_FILE; #through;
+        case .COPY_FILE; {
+            // TODO(jt): Do a batch move/copy for marked items.
+            params := arena_push(editor.modal_interaction.arena, Modal_Interaction_Rename_Or_Copy_File_Params);
+            params.mode = ifx action == .RENAME_FILE then .RENAME else .COPY;
+            params.file_to_rename_or_copy = String.path_join(directory_lister.backing_directory_path, directory_lister.items[view.item_index].text, separator = "/",, arena_allocator(editor.modal_interaction.arena));
+
+            open_modal_interaction(editor, platform, input, modal_interaction_rename_or_copy_file_procs, params);
+        }
 
         case .REFRESH;  refresh_directory_lister(platform, directory_lister);
         case .HIDE;     hide_panel_view(editor, input, panel);
