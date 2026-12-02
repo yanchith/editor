@@ -236,7 +236,7 @@ main :: () {
 
         assets_present := true;
         for ASSET_DIRS {
-            asset_dir := String.path_join(exe_dir, "data", it,, temp);
+            asset_dir := String.path_join(exe_dir, "data", it, separator = "/",, temp);
             if !File_Utilities.is_directory(asset_dir) {
                 assets_present = false;
                 break;
@@ -245,15 +245,15 @@ main :: () {
         
         if assets_present {
             // Portable distribution scenario
-            data_path   = String.path_join(exe_dir, "data"); // :Malloc
-            log_path    = String.path_join(exe_dir, "logs"); // :Malloc
-            config_path = copy_string(exe_dir);              // :Malloc
+            data_path   = String.path_join(exe_dir, "data", separator = "/"); // :Malloc
+            log_path    = String.path_join(exe_dir, "logs", separator = "/"); // :Malloc
+            config_path = copy_string(exe_dir);                               // :Malloc
         } else {
             parent_dir := String.path_strip_filename(String.slice(exe_dir, 0, exe_dir.count - 1));
             
             parent_assets_present := true;
             for ASSET_DIRS {
-                asset_dir := String.path_join(parent_dir, "data", it,, temp);
+                asset_dir := String.path_join(parent_dir, "data", it, separator = "/",, temp);
                 if !File_Utilities.is_directory(asset_dir) {
                     parent_assets_present = false;
                     break;
@@ -262,12 +262,12 @@ main :: () {
             
             if parent_assets_present {
                 // Build directory scenario
-                data_path   = String.path_join(parent_dir, "data"); // :Malloc
-                log_path    = String.path_join(parent_dir, "logs"); // :Malloc
-                config_path = copy_string(parent_dir);              // :Malloc
+                data_path   = String.path_join(parent_dir, "data", separator = "/"); // :Malloc
+                log_path    = String.path_join(parent_dir, "logs", separator = "/"); // :Malloc
+                config_path = copy_string(parent_dir);                               // :Malloc
             } else {
                 #if OS == .MACOS {
-                    resources_dir := String.path_join(parent_dir, "Resources"); // :Malloc
+                    resources_dir := String.path_join(parent_dir, "Resources", separator = "/"); // :Malloc
                     if File_Utilities.is_directory(resources_dir) {
                         // App bundle scenario
                         home_dir := to_string(getenv("HOME"),, temp);

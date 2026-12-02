@@ -12,8 +12,8 @@ modal_interaction_confirm_procs: Modal_Interaction_Procs = {
 
 Modal_Interaction_Confirm_Params :: struct {
     text: string;
-    proc: (editor: *Editor, plaform: Platform, input: Input, userdata: *void);
     userdata: *void; // Will be passed to the proc.
+    proc: (editor: *Editor, plaform: Platform, input: Input, userdata: *void);
 }
 
 #scope_file

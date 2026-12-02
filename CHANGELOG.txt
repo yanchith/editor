@@ -4,7 +4,7 @@
 New features:
 
 - Compilation errors now have their (themeable) highlights.
-- Directories and *compilation* views can now be hidden with the 'hide' command. Depending on the preset,
+- Directory listers and *compilation* views can now be hidden with the 'hide' command. Depending on the preset,
   this is bound to either <escape> or 'q'.
 - The *messages* document now exists. It contains user-level log messages and warnings. It shows automatically,
   if a new warning or error is logged.
@@ -18,7 +18,9 @@ New features:
 - The working directory is no longer used to look for the editor's data files. When opening from the command line,
   you can set the working directory to whatewer you want. The open_file_or_directory command ran from
   *scratch* or *messages* will start in the provided working directory.
-- Directories now display file size and type
+- Directory listers now display file size and type.
+- The make_directory command can create a new directory from a directory lister.
+- The delete_marked_items command now logs deleted things.
 
 Speed improvements:
 
@@ -36,6 +38,7 @@ Fixes:
 - Moving around compilation errors now always respects the current cursor position.
 - The gutter width now correctly scales with the monitor's DPI.
 - Hanging indentation where the hanging-causing text includes comments now works properly:
+- The delete_marked_items command can now also delete directories. Previously, it only deleted files.
 
 ```
     if wparam { // asdf
@@ -58,8 +61,8 @@ Other:
 - Make the initial window size smaller: 1600x1200. This will be configurable.
 - On Windows, we now use a newer DPI-aware API, meaning you can change your DPI scaling
   or plug/unplug monitors on the fly and everything should stay good.
-- Directory listings are now called Directories. In config, keybinds.listing is now
-  an alias for keybinds.directory, but that will eventually stop working.
+- Directory listings are now called Directory listers. In config, keybinds.listing is now
+  an alias for keybinds.directory_lister, but that will eventually stop working.
 
 alpha 0.0.3
 -----------

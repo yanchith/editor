@@ -230,7 +230,7 @@ confirm :: (editor: *Editor, platform: Platform, input: Input) -> buffer_changed
         item_userdata: *Search_Project_Item_Userdata = mp.items[mp.item_index].userdata;
         relative_path := item_userdata.file_path;
 
-        file_path := String.path_join(working_directory, relative_path,, temp);
+        file_path := String.path_join(working_directory, relative_path, separator = "/",, temp);
 
         panel := open_file(editor, platform, input, file_path);
         if panel {

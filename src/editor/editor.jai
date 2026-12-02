@@ -226,6 +226,7 @@ operator==     :: Math.operator==;
 #load "mini_panel_show_commands.jai";
 #load "modal_interaction_search_and_replace.jai";
 #load "modal_interaction_go_to_line.jai";
+#load "modal_interaction_make_directory.jai";
 #load "modal_interaction_compile.jai";
 #load "modal_interaction_benchgen.jai";
 #load "modal_interaction_confirm.jai";
@@ -2995,6 +2996,10 @@ Directory_Lister_Action :: enum {
 
     DELETE_MARKED_ITEMS;
 
+    MAKE_DIRECTORY;
+    // COPY_FILE;
+    // RENAME_FILE;
+    
     REFRESH;
     HIDE;
 
@@ -4393,6 +4398,9 @@ execute_directory_lister_action :: (editor: *Editor, platform: Platform, input: 
         case .MARK_ITEM; {
             table_add(*directory_lister.marked_items, view.item_index, null.*);
             view.item_index = clamp(view.item_index + 1, 0, directory_lister.items.count - 1);
+            
+            item := *view.directory_lister.items[view.item_index];
+            editor_log(editor, "Marked %. Run delete_marked_items to delete.", item.text);
         }
         case .UNMARK_ITEM; {
             table_remove(*directory_lister.marked_items, view.item_index);
@@ -4400,20 +4408,49 @@ execute_directory_lister_action :: (editor: *Editor, platform: Platform, input: 
         }
 
         case .DELETE_MARKED_ITEMS; {
-            // TODO(jt): We should bring up a modal interaction to confirm.
-            for directory_lister.items {
-                if table_find(*directory_lister.marked_items, it_index) {
-                    filename := String.path_join(directory_lister.backing_directory_path, it.text, separator = "/",, temp);
-
-                    success  := platform.delete_file(filename);
-                    if !success {
-                        editor_log(editor, "Failed to delete file: %", filename);
+            if directory_lister.marked_items.count {
+                // Delete after confirmation
+                params := arena_push(editor.modal_interaction.arena, Modal_Interaction_Confirm_Params); // Lives until we call close_modal_interaction!
+                params.text = sprint("Delete % files?", directory_lister.marked_items.count,, arena_allocator(editor.modal_interaction.arena));
+                params.userdata = directory_lister;
+                params.proc = (editor: *Editor, platform: Platform, input: Input, userdata: *void) {
+                    directory_lister: *Directory_Lister = userdata;
+                    
+                    delete_count := 0;
+                    for directory_lister.items {
+                        if table_find(*directory_lister.marked_items, it_index) {
+                            filename := String.path_join(directory_lister.backing_directory_path, it.text, separator = "/",, temp);
+                            
+                            if platform.file_is_directory(filename) {
+                                success  := platform.delete_directory(filename);
+                                if success {
+                                    delete_count += 1;
+                                } else {
+                                    editor_log(editor, "Failed to delete directory %", filename);
+                                }
+                            } else {
+                                success  := platform.delete_file(filename);
+                                if success {
+                                    delete_count += 1;
+                                } else {
+                                    editor_log(editor, "Failed to delete file %", filename);
+                                }
+                            }
+                        }
                     }
+                    
+                    editor_log(editor, "Deleted % file%", delete_count, maybe_s(delete_count));
+                    
+                    refresh_directory_lister(platform, directory_lister);
                 }
+                
+                open_modal_interaction(editor, platform, input, modal_interaction_confirm_procs, params);
+            } else {
+                editor_log(editor, "Nothing to delete");
             }
-
-            refresh_directory_lister(platform, directory_lister);
         }
+        
+        case .MAKE_DIRECTORY;  open_modal_interaction(editor, platform, input, modal_interaction_make_directory_procs);
 
         case .REFRESH;  refresh_directory_lister(platform, directory_lister);
         case .HIDE;     hide_panel_view(editor, input, panel);
@@ -5785,7 +5822,7 @@ save_document :: (editor: *Editor, platform: Platform, input: Input, view: *Docu
                 strip_whitespace(buffer, *view.cursors);
             }
             
-            ensure_directory(editor, platform, document.backing_directory_path);
+            make_directory_if_it_does_not_exist(editor, platform, document.backing_directory_path);
             
             gap_buffer_move_gap_to(*buffer.gb, 0);
             contents := gap_buffer_make_view(buffer.gb, 0, buffer.gb.count, assert_no_allocations = true);
@@ -5838,7 +5875,7 @@ save_all_documents :: (editor: *Editor, platform: Platform, input: Input) {
                     strip_whitespace(buffer, *document.cursors_cold);
                 }
                 
-                ensure_directory(editor, platform, document.backing_directory_path);
+                make_directory_if_it_does_not_exist(editor, platform, document.backing_directory_path);
                 
                 gap_buffer_move_gap_to(*buffer.gb, 0);
                 contents := gap_buffer_make_view(buffer.gb, 0, buffer.gb.count, assert_no_allocations = true);
@@ -5871,10 +5908,6 @@ save_all_documents :: (editor: *Editor, platform: Platform, input: Input) {
                 }
             }
         }
-    }
-    
-    maybe_s :: (count: s64) -> string #expand {
-        return ifx count == 1 then "" else "s";
     }
     
     editor_log(editor, "Saved % file%", save_count, maybe_s(save_count));
@@ -5975,7 +6008,7 @@ get_project_directory_for_path :: (editor: Editor, path: string) -> success: boo
     return false, "";
 }
 
-ensure_directory :: (editor: *Editor, platform: Platform, _path: string) {
+make_directory_if_it_does_not_exist :: (editor: *Editor, platform: Platform, _path: string) {
     path := _path;
 
     // So that the search below finds the last separator and checks the last path segment.
@@ -6519,7 +6552,7 @@ run_compilation :: (editor: *Editor, platform: Platform, panel: *Panel) {
             if link.path_is_absolute {
                 ce.path = arena_push_string(document.arena, link.path);
             } else {
-                absolute_path := String.path_join(working_directory, link.path,, temp);
+                absolute_path := String.path_join(working_directory, link.path, separator = "/",, temp);
                 ce.path = arena_push_string(document.arena, absolute_path);
             }
             String.path_overwrite_separators(ce.path, "/");
@@ -7037,6 +7070,10 @@ tprint_size :: (n: s64) -> /* Temporary_Storage */ string {
     } else {
         return tprint("%", n);
     }
+}
+
+maybe_s :: inline (count: s64) -> string {
+    return ifx count == 1 then "" else "s";
 }
 
 // TODO(jt): @Cleanup Remove this, if we do our own bucket array, or if it gets added to modules/Bucket_Array.

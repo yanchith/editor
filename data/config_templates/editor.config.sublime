@@ -125,12 +125,14 @@ b                                      = refresh
 Ctrl-b                                 = refresh
 <escape>                               = hide
 
-[keybinds.directory]
+[keybinds.directory_lister]
 
 <up>                                   = move_up
 <down>                                 = move_down
 
 <enter>                                = open
+
++                                      = make_directory
 
 g                                      = refresh
 Ctrl-r                                 = refresh
