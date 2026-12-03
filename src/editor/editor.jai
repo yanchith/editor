@@ -9,6 +9,7 @@ TODO(jt): Known serious bugs:
 - Indenting large blocks of code (or entire files) takes too long. We need to do some kind of incremental/cooperative thing going.
 - Windows: Renderer stutter when we start animating after a period of inactivity.
 - On macOS, we can't list the contents of '/'
+- The C lexer got slower since 0.0.3. (20ms -> 30ms on kb_text_shape). Find out why and fix!
 
 TODO(jt): HMN Beta Week feedback:
 

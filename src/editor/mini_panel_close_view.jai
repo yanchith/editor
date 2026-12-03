@@ -191,7 +191,7 @@ confirm :: (editor: *Editor, platform: Platform, input: Input) -> buffer_changed
                 if document.flags & .MODIFIED {
                     // Close after confirmation
                     params := arena_push(editor.modal_interaction.arena, Modal_Interaction_Confirm_Params); // Lives until we call close_modal_interaction!
-                    params.text = "File modified, confirm again to close";
+                    params.text = "File modified, close?";
                     params.userdata = document;
                     params.proc = (editor: *Editor, platform: Platform, input: Input, userdata: *void) {
                         document: *Document = userdata;
