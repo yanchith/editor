@@ -439,19 +439,10 @@ main :: () {
         return current_time_monotonic();
     }
 
-    platform.add_search_path = (path_to_add: string) {
+    platform.set_search_path = (search_path: string) {
         // TODO(jt): @Incomplete We should probably also do this for windows, but we don't need this on Windows yet.
         #if OS == .MACOS {
-            search_path := to_string(getenv("PATH"),, temp);
-            new_search_path := tprint("%:%", search_path, path_to_add);
-
-            setenv("PATH", to_c_string(new_search_path,, temp), 1);
-        }
-    }
-    platform.clear_search_path = () {
-        // TODO(jt): @Incomplete We should probably also do this for windows, but we don't need this on Windows yet.
-        #if OS == .MACOS {
-            unsetenv("PATH");
+            setenv("PATH", to_c_string(search_path,, temp), 1);
         }
     }
 
@@ -472,6 +463,9 @@ main :: () {
                     args = tprint("cmd.exe /c %", _args);
                 }
             }
+        } else #if OS_IS_UNIX {
+            // TODO(jt): Bash is not guaranteed to be installed everywhere. We could fall back to sh.
+            args = tprint("bash -c \"%\"", _args);
         }
 
         // break_command_into_string always temps the result, so our context override is just futureproofing.

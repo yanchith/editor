@@ -13,7 +13,6 @@ TODO(jt): Known serious bugs:
 
 TODO(jt): HMN Beta Week feedback:
 
-- Bug/Missing feature: execute arbitrary bash in compile_*. Can we at least support this on Unix? Windows might be tricky.
 - Allow people to configure the size of the window: maximized/fullscreen/XDIMxYDIM.
 
 TODO(jt): Roadmap:

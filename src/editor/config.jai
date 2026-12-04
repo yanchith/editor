@@ -144,9 +144,8 @@ parse_and_apply_config :: (editor: *Editor, platform: Platform, _input: string) 
     set_project_search_ignore_directories(editor, config_project_search_ignore_directories);
 
     #if OS == .MACOS {
-        platform.clear_search_path();
         if config_macos_search_path.count {
-            platform.add_search_path(config_macos_search_path);
+            platform.set_search_path(config_macos_search_path);
         }
     }
 

@@ -1,6 +1,9 @@
 (unreleased)
 ------------
 
+This release is driven by feedback from the Handmade Beta Week. Thank you all for trying the editor out and
+dilligently reporting problems. Some reported issues are not resolved yet, as they would require a more systematic approach.
+
 New features:
 
 - Compilation errors now have their (themeable) highlights.
@@ -23,6 +26,9 @@ New features:
 - The rename_file and copy_file command can now be executed in a directory lister. For now, these only operate the selected file,
   but will in future work with marked files too. Additionally, copy_file can only copy files for now, not directories.
 - The delete_marked_items command now logs deleted things.
+- Compile commands on macOS are now executed through bash, so you can do stuff like 'cd code && build.sh'
+  instead of always having to point the editor at an executable. Once we add linux support,
+  we might add a fallback to sh.
 
 Speed improvements:
 
