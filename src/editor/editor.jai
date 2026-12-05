@@ -11,10 +11,6 @@ TODO(jt): Known serious bugs:
 - On macOS, we can't list the contents of '/'
 - The C lexer got slower since 0.0.3. (20ms -> 30ms on kb_text_shape). Find out why and fix!
 
-TODO(jt): HMN Beta Week feedback:
-
-- Allow people to configure the size of the window: maximized/fullscreen/XDIMxYDIM.
-
 TODO(jt): Roadmap:
 
 - [X] Display text on screen
@@ -134,6 +130,7 @@ TODO(jt): Roadmap:
 - [ ] Support for dropping files into the window
 - [ ] Move most of :Config tagged things into editor.config.
 - [ ] Move themes into editor.config.
+- [ ] Misc config stuff: initial_window_size=Maximized/BorderlessFullscreen/XDIMxYDIM.
 - [ ] OPEN_CONFIG_FILE and OPEN_CONFIG_DIRECTORY commands.
 - [ ] Pretty things: blinking cursor, cursor trail, round corners for cursor&selection, scrollbars, minimap...
 - [ ] Flash pasted text
