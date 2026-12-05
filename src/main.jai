@@ -447,22 +447,15 @@ main :: () {
     }
 
     platform.run_in_process = (_args: string, working_directory: string) -> exit_code: s32, exit_type: Editor.Exit_Type, output: string, error: string {
-        // TODO(jt): @Incomplete On Windows, we can't run shell scripts out of the box. This is makes it a little harder to interact with
-        // some scripty things, e.g. the node's npm, because it is not an executable. I don't want to make exceptions for them, so maybe we add a
-        // platform.run_shell_script or something?
-
+        // Both on Windows and Unix, we shell out to an interpreter to run the args.
+        // This way we support not just executables with args, but also oneliner scripts, such as:
+        //
+        //   cd ..\ && jai -x64 build.jai
+        //
         args := _args;
         #if OS == .WINDOWS {
-            space_index := String.find_index_from_left(args, " ");
-            if space_index == -1 {
-                if String.ends_with(args, ".bat") {
-                    // A single bat file. CreateProcessW can't run this directly.
-                    // Instead, we need to run cmd.exe with a /c flag.
-                    //
-                    // We detect this simple case on the user's behalf, so they don't have to type that.
-                    args = tprint("cmd.exe /c %", _args);
-                }
-            }
+            // TODO(jt): Support other shells on Windows? Git Bash, if installed, or maybe powershell?
+            args = tprint("cmd.exe /c %", _args);
         } else #if OS_IS_UNIX {
             // TODO(jt): Bash is not guaranteed to be installed everywhere. We could fall back to sh.
             args = tprint("bash -c \"%\"", _args);
