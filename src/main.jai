@@ -242,7 +242,7 @@ main :: () {
                 break;
             }
         }
-        
+
         if assets_present {
             // Portable distribution scenario
             data_path   = String.path_join(exe_dir, "data", separator = "/"); // :Malloc
@@ -250,7 +250,7 @@ main :: () {
             config_path = copy_string(exe_dir);                               // :Malloc
         } else {
             parent_dir := String.path_strip_filename(String.slice(exe_dir, 0, exe_dir.count - 1));
-            
+
             parent_assets_present := true;
             for ASSET_DIRS {
                 asset_dir := String.path_join(parent_dir, "data", it, separator = "/",, temp);
@@ -259,7 +259,7 @@ main :: () {
                     break;
                 }
             }
-            
+
             if parent_assets_present {
                 // Build directory scenario
                 data_path   = String.path_join(parent_dir, "data", separator = "/"); // :Malloc
@@ -271,7 +271,7 @@ main :: () {
                     if File_Utilities.is_directory(resources_dir) {
                         // App bundle scenario
                         home_dir := to_string(getenv("HOME"),, temp);
-                        
+
                         data_path   = resources_dir;
                         log_path    = sprint("%/Library/Logs/Editor", home_dir);                // :Malloc
                         config_path = sprint("%/Library/Application Support/Editor", home_dir); // :Malloc
@@ -280,12 +280,12 @@ main :: () {
             }
         }
     }
-    
+
     if !data_path {
         print("Failed to find data directories. Exiting...\n");
         exit(1);
     }
-    
+
     #if OS == .WINDOWS {
         // Unless you opt into DPI awareness, GetClientRect reports sizes in scaled pixels, which is not
         // okay, if you do your own text rendering. We opt into being DPI aware per monitor (instead of just process),
@@ -317,7 +317,7 @@ main :: () {
 
         logger_data.log_file = File.file_open(log_filename, for_writing = true);
     }
-    
+
     #if OS == .MACOS {
         // App bundles have a working directory of '/'. Set it to something friendlier.
         wd := get_working_directory();
@@ -446,19 +446,21 @@ main :: () {
         }
     }
 
-    platform.run_in_process = (_args: string, working_directory: string) -> exit_code: s32, exit_type: Editor.Exit_Type, output: string, error: string {
-        // Both on Windows and Unix, we shell out to an interpreter to run the args.
-        // This way we support not just executables with args, but also oneliner scripts, such as:
-        //
-        //   cd ..\ && jai -x64 build.jai
-        //
+    platform.run_in_process = (_args: string, working_directory: string, run_through_os_shell: bool) -> exit_code: s32, exit_type: Editor.Exit_Type, output: string, error: string {
         args := _args;
-        #if OS == .WINDOWS {
-            // TODO(jt): Support other shells on Windows? Git Bash, if installed, or maybe powershell?
-            args = tprint("cmd.exe /c %", _args);
-        } else #if OS_IS_UNIX {
-            // TODO(jt): Bash is not guaranteed to be installed everywhere. We could fall back to sh.
-            args = tprint("bash -c \"%\"", _args);
+        if run_through_os_shell {
+            // Both on Windows and Unix, we can shell out to an interpreter to run the args.
+            // This way we support not just executables with args, but also oneliner scripts, such as:
+            //
+            //   cd ..\ && jai -x64 build.jai
+            //
+            #if OS == .WINDOWS {
+                // TODO(jt): Support other shells on Windows? Git Bash, if installed, or maybe powershell?
+                args = tprint("cmd.exe /c %", _args);
+            } else #if OS_IS_UNIX {
+                // TODO(jt): Bash is not guaranteed to be installed everywhere. We could fall back to sh.
+                args = tprint("bash -c \"%\"", _args);
+            }
         }
 
         // break_command_into_string always temps the result, so our context override is just futureproofing.
@@ -534,7 +536,7 @@ main :: () {
     platform.copy_file = (old_path: string, new_path: string) -> success: bool {
         return File_Utilities.copy_file(old_path, new_path);
     }
-    
+
     platform.read_file = (path: string) -> success: bool, [] u8 {
         // TODO(jt): @Bug On Windows we can't read our last log, because we already have it open.
         // It is possible to mess with the permissions such that the second open and read works,
@@ -667,7 +669,7 @@ main :: () {
             watched_directory.info = info;
 
             issue_one_read(watched_directory.info);
-            
+
             return true;
         } else #if OS == .MACOS {
             for platform_state.watched_directories {
@@ -708,7 +710,7 @@ main :: () {
     // allocated with a general-purpose allocator here for now.
     platform.unwatch_directory = (_path: string) {
         path := String.trim_right(_path, "/");
-        
+
         #if OS == .WINDOWS {
             for platform_state.watched_directories {
                 log("Cancelling overlapped IO and releasing resources for watching path: %", path);
@@ -755,18 +757,18 @@ main :: () {
         } else #if OS == .MACOS {
             alert: *NSAlert = objc_new(NSAlert);
             defer release(alert);
-            
+
             NSAlert.setAlertStyle(alert, .NSAlertStyleWarning);
             NSAlert.setMessageText(alert, NSString.getTempString(title));
             NSAlert.setInformativeText(alert, NSString.getTempString(text));
             NSAlert.addButtonWithTitle(alert, "Ok");
             NSAlert.addButtonWithTitle(alert, "Cancel");
-            
+
             result := NSAlert.runModal(alert);
-            
+
             return result == NSAlertFirstButtonReturn;
         }
-        
+
         return true;
     }
 
@@ -847,7 +849,7 @@ main :: () {
 
         input.window_scale_factor = scale_factor;
 
-        
+
         // modules/Input only sends modifier keys for KEYBOARD events, but we want to send them for CODEPOINT
         // events (somewhat corresponding to TEXT_INPUT). For this reason, we track the latest state here,
         // and modify it for when handling KEYBOARD.

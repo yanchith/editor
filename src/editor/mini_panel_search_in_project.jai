@@ -125,7 +125,7 @@ update :: (editor: *Editor, platform: Platform, input: Input, buffer_changed: bo
             userdata: *Search_Project_Userdata = mp.userdata;
             working_directory := userdata.working_directory;
 
-            exit_code, exit_type, output, error := platform.run_in_process(args, working_directory,, temp);
+            exit_code, exit_type, output, error := platform.run_in_process(args, working_directory, run_through_os_shell = false,, temp);
             if exit_type == {
                 case .FAILED_TO_LAUNCH;  editor_log(editor, "Error: Search failed to launch: %. Command was: %", error, args, show = true); return;
                 case .SIGNALED;          editor_log(editor, "Error: Search signaled: %. Command was: %", error, args, show = true); return;

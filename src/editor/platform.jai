@@ -27,9 +27,14 @@ Platform :: struct {
     get_current_time_monotonic:      () -> Apollo_Time;
     
     set_search_path:                 (search_path: string);
-    
-    // TODO(jt): Also make a long-running version of this that we can poll for new bytes, exit code, etc.
-    run_in_process:                  (args: string, working_directory: string) -> exit_code: s32, exit_type: Exit_Type, output: string, error: string;
+
+                    
+    // TODO(jt): Make a long-running process version of run_in_process.
+    // 
+    // In addition of not having to roundtrip through the interpreter, run_through_os_shell is also
+    // a work-around for missing arg quoting in modules/Process on Unix. Ripgrep would require double quoting,
+    // but only if we ran it via bash.
+    run_in_process:                  (args: string, working_directory: string, run_through_os_shell: bool) -> exit_code: s32, exit_type: Exit_Type, output: string, error: string;
 
     get_absolute_path:               (path: string) -> success: bool, string;
 

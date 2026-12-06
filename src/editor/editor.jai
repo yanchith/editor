@@ -6524,7 +6524,7 @@ run_compilation :: (editor: *Editor, platform: Platform, panel: *Panel) {
     text_buffer_insert(*document.buffer, *view.cursors, "\n\n", .OMIT );
 
     time_before := platform.get_current_time_monotonic();
-    exit_code, exit_type, output, error := platform.run_in_process(args, working_directory,, temp);
+    exit_code, exit_type, output, error := platform.run_in_process(args, working_directory, run_through_os_shell = true,, temp);
     time_after  := platform.get_current_time_monotonic();
 
     time_elapsed := time_after - time_before;
