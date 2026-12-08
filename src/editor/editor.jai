@@ -159,6 +159,7 @@ f64 :: float64;
 #import "Basic";
 #import "Bit_Operations";
 #import "Arena"(ENABLE_DEBUG = true, ENABLE_SANITY_ASSERTS = SANITY, DEFAULT_OVERWRITE_MEMORY = SANITY);
+#import "Inline_Array";
 // TODO(jt): @Speed We could do a better job at the bucket array without complicating it too much by bitpacking
 // the occupancy mask and having a freelist for insertion.
 #import "Bucket_Array";
@@ -643,6 +644,7 @@ Mini_Panel :: struct {
     Item :: struct {
         text: string;
         flags: Flags;
+        highlights: Inline_Array(Highlight, 4); // TODO(jt): Start using this instead of highlight_x0/x1.
         highlight_x0: s64;
         highlight_x1: s64;
 
@@ -653,6 +655,11 @@ Mini_Panel :: struct {
             NONE :: 0;
 
             BINARY :: 0x01;
+        }
+        
+        Highlight :: struct {
+            x0: s64;
+            x1: s64;
         }
 
         line_number_or_zero: s64;
