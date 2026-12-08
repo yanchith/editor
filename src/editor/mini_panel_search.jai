@@ -3,6 +3,7 @@ mini_panel_search_procs: Mini_Panel_Procs = {
     can_select_text_line,
     init,
     update,
+    poll,
     delete_backward,
     autocomplete,
     confirm,
@@ -254,6 +255,10 @@ update :: (editor: *Editor, platform: Platform, input: Input, buffer_changed: bo
             }
         }
     }
+}
+
+poll :: (editor: *Editor, platform: Platform, input: Input) {
+    
 }
 
 delete_backward :: (editor: *Editor, platform: Platform, input: Input) -> buffer_changed: bool {

@@ -252,6 +252,24 @@ text_buffer_reset :: (buffer: *Text_Buffer) {
     assert_valid_buffer(buffer);
 }
 
+text_buffer_append :: (buffer: *Text_Buffer, text: string) {
+    assert(buffer.edits.count == 0, "Can only append to buffers without recorded changes");
+    
+    end      := text_buffer_get_end(buffer);
+    gb_index := text_buffer_get_gap_buffer_index_for_location(buffer, end);
+    
+    gap_buffer_move_gap_to(*buffer.gb, gb_index);
+    gap_buffer_insert(*buffer.gb, text);
+    
+    // TODO(jt): @Cleanup @Hack We are making fake cursors here, because the update needs it. Maybe we should rethink that?
+    cursors := Text_Cursors.{ end, end, end.x };
+    update_index_for_insert(buffer, *cursors, text);
+    
+    // Nothing to invalidate, because we are appending where the chunks don't exist yet.
+    
+    assert_valid_buffer(buffer);
+}
+
 text_buffer_insert_char :: (buffer: *Text_Buffer, cursors: *Text_Cursors, char: u32, undo_modifier := Undo_Modifier.NONE) -> changed: bool {
     buf: [4] u8;
     s: string;

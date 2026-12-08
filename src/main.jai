@@ -165,6 +165,7 @@ main                              C:\Users\yanchith\workspace\editor\src\main.ja
 
 #import "Basic"()(MEMORY_DEBUGGER = DEBUG_MEMORY);
 #import "Sort";
+#import "Bucket_Array";
 #import "Hash_Table";
 #import "GL";
 #import "Profiler"()(IMPORT_MODE = .RUNTIME);
@@ -189,6 +190,7 @@ IRect   :: Editor.IRect;
 // Vulkan on Windows and Linux, and Metal on macOS? We could even try Aaltonen's NoGraphicsAPI.
 #load "renderer_simp.jai";
 #load "logger.jai";
+#load "editor/assert.jai";
 
 MAX_LOGFILES :: 10;
 
@@ -446,7 +448,9 @@ main :: () {
         }
     }
 
-    platform.run_in_process = (_args: string, working_directory: string, run_through_os_shell: bool) -> exit_code: s32, exit_type: Editor.Exit_Type, output: string, error: string {
+    platform.start_process = (_args: string, working_directory: string, run_through_os_shell: bool) -> started: bool, Editor.Process_Handle {
+        ProfileZone("platform_start_process");
+        
         args := _args;
         if run_through_os_shell {
             // Both on Windows and Unix, we can shell out to an interpreter to run the args.
@@ -466,21 +470,132 @@ main :: () {
         // break_command_into_string always temps the result, so our context override is just futureproofing.
         arguments := Process.break_command_into_strings(args,, temp);
 
-        result, output, error := Process.run_command(..arguments, working_directory = working_directory, capture_and_return_output = true, create_no_window = true);
-        if result.type != .EXITED {
-            log_error("Process result is %, exit code: %. Command was: %", result.type, result.exit_code, args);
+        process: Process.Process;
+        #if OS == .WINDOWS {
+            success := Process.create_process(*process, ..arguments, working_directory, true, .QUOTE_IF_NEEDED, create_no_window = true);
+        } else {
+            success := Process.create_process(*process, ..arguments, working_directory, true, .QUOTE_IF_NEEDED);
         }
 
-        exit_type: Editor.Exit_Type;
-        if result.type == {
-            case .UNSTARTED;         exit_type = .UNSTARTED;
-            case .STILL_RUNNING;     exit_type = .STILL_RUNNING;
-            case .FAILED_TO_LAUNCH;  exit_type = .FAILED_TO_LAUNCH;
-            case .EXITED;            exit_type = .EXITED;
-            case .SIGNALED;          exit_type = .SIGNALED;
+        if !success {
+            return false, -1;
+        }
+        
+        #if OS == .WINDOWS {
+            pid := process.job_handle;
+        } else #if OS_IS_UNIX {
+            pid := process.pid;
         }
 
-        return result.exit_code, exit_type, output, error;
+        log("Started process %", pid);
+
+        locator := bucket_array_add(*platform_state.processes, process);
+        handle  := cast(s64, locator.bucket_index) << 32 | cast(s64, locator.slot_index);
+
+        return true, cast(Editor.Process_Handle, handle);
+    }
+    platform.poll_process = (process_handle: Editor.Process_Handle) -> found: bool, Editor.Process_Status, exit_code: s64, stdout: /* context.allocator */ string, /* context.allocator */ stderr: string {
+        ProfileZone("platform_poll_process");
+        
+        bucket_index := cast,no_check(u32, process_handle >> 32);
+        slot_index   := cast,no_check(s32, process_handle);
+        locator      := Bucket_Locator.{ bucket_index, slot_index };
+
+        process := bucket_array_find_pointer(*platform_state.processes, locator);
+        if !process {
+            return false, .RUNNING, -1, "", "";
+        }
+        
+        #if OS == .WINDOWS {
+            pid := process.job_handle;
+        } else #if OS_IS_UNIX {
+            pid := process.pid;
+        }
+
+        output_builder: String_Builder;
+        error_builder:  String_Builder;
+        
+        output_builder.allocator = temp;
+        error_builder.allocator  = temp;
+        
+        while true {
+            output_buffer := ensure_contiguous_space_and_return_available_range(*output_builder);
+            error_buffer  := ensure_contiguous_space_and_return_available_range(*error_builder);
+            success, output_bytes, error_bytes := Process.read_from_process(process, output_buffer, error_buffer, 0);
+            
+            
+            if output_bytes  advance_through_ensured_space(*output_builder, output_bytes);
+            if error_bytes   advance_through_ensured_space(*error_builder, error_bytes);
+            
+            if !success {
+                log_error("Could not read output of process %", pid);
+                Process.kill_process(process);
+                
+                return true, .EXITED, -1, builder_to_string(*output_builder), builder_to_string(*error_builder); // context.allocator
+            }
+            
+            if process.output.eof && process.error.eof {
+                success=, process_result := Process.get_process_result(process, -1);
+                if !success {
+                    error_code, error_string := System.get_error_value_and_string();
+                    log_error("Could not get process result for process %: % %", pid, error_code, error_string);
+                    Process.kill_process(process);
+                    
+                    return true, .EXITED, -1, builder_to_string(*output_builder), builder_to_string(*error_builder); // context.allocator
+                }
+                
+                process_status: Editor.Process_Status;
+                exit_code: s32 = -1;
+                if process_result.type == {
+                    case .UNSTARTED;         sanity_assert(false); #through; // Should not happen
+                    case .FAILED_TO_LAUNCH;  sanity_assert(false); #through; // Should not happen
+                    case .STILL_RUNNING;     process_status = .RUNNING;
+                    case .EXITED; {
+                        process_status = .EXITED;
+                        exit_code = process_result.exit_code;
+                        log("Process % exited", pid);
+                    }
+                    case .SIGNALED; {
+                        process_status = .SIGNALED;
+                        log("Process % signaled", pid);
+                    }
+                }
+                
+                if process_result.type != .STILL_RUNNING {
+                    bucket_array_remove(*platform_state.processes, locator);
+                }
+                
+                return true, process_status, exit_code, builder_to_string(*output_builder), builder_to_string(*error_builder); // context.allocator
+            }
+        
+            if output_bytes == 0 && error_bytes == 0 {
+                break;
+            }
+        }        
+        
+        return true, .RUNNING, -1, builder_to_string(*output_builder), builder_to_string(*error_builder); // context.allocator
+    }
+    platform.kill_process = (process_handle: Editor.Process_Handle) {
+        ProfileZone("platform_kill_process");
+        
+        bucket_index := cast,no_check(u32, process_handle >> 32);
+        slot_index   := cast,no_check(s32, process_handle);
+        locator      := Bucket_Locator.{ bucket_index, slot_index };
+
+        process := bucket_array_find_pointer(*platform_state.processes, locator);
+        if !process {
+            return;
+        }
+        
+        #if OS == .WINDOWS {
+            pid := process.job_handle;
+        } else #if OS_IS_UNIX {
+            pid := process.pid;
+        }
+        
+        log("Killing process %", pid);
+        
+        Process.kill_process(process);
     }
 
     platform.get_absolute_path = (path: string) -> success: bool, string {
@@ -1049,6 +1164,7 @@ main :: () {
 //
 
 Platform_State :: struct {
+    processes: Bucket_Array(Process.Process, 16); // :Malloc
     window: Window.Window_Type;
 
     #if OS == .WINDOWS {

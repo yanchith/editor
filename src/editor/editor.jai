@@ -75,7 +75,7 @@ TODO(jt): Roadmap:
 ... after alpha ...
 
 - [X] OPEN_FILE_IN_PROJECT and SEARCH_IN_PROJECT should be configurable to ignore paths (contents of .git, build directories...)
-- [ ] Nonblocking reading of process data (compilation, open_file_in_project, search_project)
+- [X] Nonblocking reading of process data (compilation, search_project)
 - [X] C-: or double-click (expand region)
 - [X] Triple click to select line. (expand to line)
 - [X] Speed improvements to scope parsing
@@ -523,8 +523,10 @@ Document :: struct {
     tokens: [..] Token; // For syntax highlighting. Sparse!
 
     // Compilation fields are empty if this is not a .COMPILATION document.
-    compilation_args:   string;
-    compilation_errors: [..] Compilation_Error;
+    compilation_args:       string;                                  // Set when *compilation* is created. Doesn't change after.
+    compilation_handle:     Process_Handle = PROCESS_HANDLE_INVALID; // Set when compilation process starts. Unset when it ends.
+    compilation_time_start: Apollo_Time;                             // Set when compilation process starts.
+    compilation_errors:     [..] Compilation_Error;                  // Set when compilation process ends.
 
     Kind :: enum u32 {
         SCRATCH;
@@ -594,9 +596,9 @@ Directory_Lister :: struct {
     Item :: struct {
         text: string;
         size: s64;
-        
+
         modification_time: Apollo_Time;
-        
+
         is_symlink: bool;
         is_directory: bool;
     }
@@ -614,6 +616,7 @@ Mini_Panel :: struct {
     open_t: Interpolation(f32, ROUND = false);
 
     procs: Mini_Panel_Procs;
+    process_handle := PROCESS_HANDLE_INVALID; // When the minipanel is open and handle valid, this handle is polled every frame.
 
     cursors: Text_Cursors;
     selecting: bool;
@@ -674,6 +677,7 @@ Mini_Panel_Procs :: struct {
     can_select_text_line: Mini_Panel_Can_Select_Text_Line_Proc;
     init:                 Mini_Panel_Init_Proc;
     update:               Mini_Panel_Update_Proc;
+    poll:                 Mini_Panel_Poll_Proc;
     delete_backward:      Mini_Panel_Delete_Backward_Proc;
     autocomplete:         Mini_Panel_Autocomplete_Proc;
     confirm:              Mini_Panel_Confirm_Proc;
@@ -684,6 +688,7 @@ Mini_Panel_Get_Action_Text_Proc      :: #type (editor: *Editor, platform: Platfo
 Mini_Panel_Can_Select_Text_Line_Proc :: #type (editor: *Editor, platform: Platform, input: Input) -> bool;
 Mini_Panel_Init_Proc                 :: #type (editor: *Editor, platform: Platform, input: Input);
 Mini_Panel_Update_Proc               :: #type (editor: *Editor, platform: Platform, input: Input, buffer_changed: bool, selected_item_changed: bool);
+Mini_Panel_Poll_Proc                 :: #type (editor: *Editor, platform: Platform, input: Input);
 Mini_Panel_Delete_Backward_Proc      :: #type (editor: *Editor, platform: Platform, input: Input) -> buffer_changed: bool;
 Mini_Panel_Autocomplete_Proc         :: #type (editor: *Editor, platform: Platform, input: Input) -> buffer_changed: bool;
 Mini_Panel_Confirm_Proc              :: #type (editor: *Editor, platform: Platform, input: Input) -> buffer_changed: bool;
@@ -924,7 +929,7 @@ update_and_render :: (editor: *Editor, platform: Platform, renderer: Renderer, i
         // No way to tell delta if we were sleeping.
         dt = 1.0 / input.monitor_refresh_rate;
     }
-    
+
     wants_quit := false;
     if input.quit {
         modified := false;
@@ -934,7 +939,7 @@ update_and_render :: (editor: *Editor, platform: Platform, renderer: Renderer, i
                 break;
             }
         }
-        
+
         if modified {
             wants_quit = platform.show_confirm_dialog("Exit?", "Modified documents exist. Exit anyway?");
         } else {
@@ -1031,6 +1036,18 @@ update_and_render :: (editor: *Editor, platform: Platform, renderer: Renderer, i
         if input.time - it.backing_file_time_of_last_sync > FILE_WATCH_POLL_PERIOD {
             sync_document_with_filesystem(editor, platform, input, it);
         }
+
+        if it.kind == .COMPILATION && it.compilation_handle != PROCESS_HANDLE_INVALID {
+            poll_compilation(platform, it);
+            wants_this_frame = true;
+            wants_next_frame = true;
+        }
+    }
+    
+    if editor.mini_panel.open && editor.mini_panel.process_handle != PROCESS_HANDLE_INVALID {
+        editor.mini_panel.procs.poll(editor, platform, input);
+        wants_this_frame = true;
+        wants_next_frame = true;
     }
 
     for input.events {
@@ -1146,7 +1163,7 @@ update_and_render :: (editor: *Editor, platform: Platform, renderer: Renderer, i
 
     if editor.mini_panel.open {
         mp := *editor.mini_panel;
-        
+
         gutter_width := GUTTER_WIDTH * input.window_scale_factor;
 
         mp_h := (MINI_PANEL_LINES + 1) * cell_h;
@@ -1412,7 +1429,7 @@ update_and_render :: (editor: *Editor, platform: Platform, renderer: Renderer, i
 
         if editor.mini_panel.open {
             mp := *editor.mini_panel;
-            
+
             gutter_width := GUTTER_WIDTH * input.window_scale_factor;
 
             mp_h := (mp.open_t.value * MINI_PANEL_LINES + 1) * cell_h;
@@ -1551,7 +1568,7 @@ update_and_render :: (editor: *Editor, platform: Platform, renderer: Renderer, i
             mi := *editor.modal_interaction;
 
             gutter_width := GUTTER_WIDTH * input.window_scale_factor;
-            
+
             mi_line_x0 := gutter_width;
             mi_line_x1 := window_w - gutter_width;
             mi_line_y := window_h - cell_h;
@@ -1612,7 +1629,7 @@ update_and_render :: (editor: *Editor, platform: Platform, renderer: Renderer, i
                                        binary = false);
         } else {
             gutter_width := GUTTER_WIDTH * input.window_scale_factor;
-            
+
             message_line_y := window_h - cell_h;
             message_line_x0 := gutter_width;
             message_line_x1 := window_w - gutter_width;
@@ -1621,7 +1638,7 @@ update_and_render :: (editor: *Editor, platform: Platform, renderer: Renderer, i
 
             offset  := DVector2.{ message_line_x0, message_line_y };
             scissor := Rect.{ message_line_x0, message_line_y, message_line_x1, window_h };
-            
+
             if editor.last_message_count && !editor.last_message_seen {
                 last_message: string = { editor.last_message_count, editor.last_message_data };
                 _font_layout_and_draw_text(*editor.font, last_message,
@@ -1644,16 +1661,16 @@ update_and_render :: (editor: *Editor, platform: Platform, renderer: Renderer, i
                 } else if editor.directory_lister_key_map.buffered_input.count {
                     buffered_input = editor.directory_lister_key_map.buffered_input;
                 }
-                
+
                 if buffered_input.count {
                     sb: String_Builder;
                     sb.allocator = temp;
-                    
+
                     shortcut_print_to_builder(buffered_input, *sb);
                     append(*sb, "-");
-                    
+
                     breadcrumbs := builder_to_string(*sb,, temp);
-                    
+
                     _font_layout_and_draw_text(*editor.font, breadcrumbs,
                                                *render_commands, *atlas_update_regions,
                                                offset, scissor,
@@ -2021,7 +2038,7 @@ editor_log :: (editor: *Editor, format_string: string, args: ..Any, loc := #call
     }
 
     editor.last_message_seen = false;
-    
+
     messages_document: *Document;
     for * editor.documents {
         if it.kind == .MESSAGES {
@@ -2029,27 +2046,27 @@ editor_log :: (editor: *Editor, format_string: string, args: ..Any, loc := #call
             break;
         }
     }
-    
+
     sanity_assert(messages_document != null);
     if messages_document {
         // Don't mess with the user's cursors, just append at the end.
         cursors: Text_Cursors;
         text_buffer_move_to_end(messages_document.buffer, *cursors, false);
-        
+
         // No need for undo here.
         text_buffer_insert(*messages_document.buffer, *cursors, message, .OMIT);
         text_buffer_insert(*messages_document.buffer, *cursors, "\n", .OMIT);
-        
+
         if show {
             panel := get_panel_for_inactive_view(editor);
-            
+
             sanity_assert(panel != null);
             if panel {
                 panel_set_document(panel, editor, messages_document);
             }
         }
     }
-    
+
     log(format_string, ..args, loc);
 }
 
@@ -2331,16 +2348,16 @@ get_directory_lister_name :: (editor: Editor, directory_lister: Directory_Lister
         // TODO(jt): @Speed This is slow, and it doesn't help that we also call get_directory_lister_name in a loop. Do better!
         for editor.directory_listers {
             if it.locator == directory_lister.locator  continue;
-            
+
             it_name, it_name_parts := path_trailing_parts(it.backing_directory_path, name_parts);
-            
+
             while name != directory_lister.backing_directory_path && it_name != it.backing_directory_path && it_name_parts == name_parts && it_name == name {
                 name, name_parts = path_trailing_parts(directory_lister.backing_directory_path, name_parts + 1);
                 it_name, it_name_parts = path_trailing_parts(it.backing_directory_path, name_parts);
             }
         }
     }
-    
+
     return name;
 }
 
@@ -2837,7 +2854,7 @@ Panel_Action :: enum {
     COMPILE_IN_DIRECTORY;
 
     // Things below could be in Global_Action, if we ever create it.
-    
+
     SAVE_ALL_DOCUMENTS;
 
     FONT_SIZE_INCREASE;
@@ -2996,7 +3013,7 @@ Directory_Lister_Action :: enum {
     MAKE_DIRECTORY;
     RENAME_FILE;
     COPY_FILE;
-    
+
     REFRESH;
     HIDE;
 
@@ -3357,7 +3374,7 @@ execute_panel_action :: (editor: *Editor, platform: Platform, input: Input, pane
         case .COMPILE_IN_DIRECTORY;             open_modal_interaction(editor, platform, input, modal_interaction_compile_procs, cast(*void, Modal_Interaction_Compile_Mode.DIRECTORY));
 
         case .SAVE_ALL_DOCUMENTS;               save_all_documents(editor, platform, input);
-        
+
         case .FONT_SIZE_INCREASE;               editor.font_size += 1;
         case .FONT_SIZE_DECREASE;               editor.font_size = max(editor.font_size - 1, 1);
         case .FONT_SUBPIXEL_RENDERING_ENABLE;   font_reset_for_options(*editor.font, editor.font.pixel_height, editor.font.line_height_multiplier, true); editor_log(editor, "Subpixel rendering on");
@@ -4312,8 +4329,12 @@ execute_compilation_action :: (editor: *Editor, platform: Platform, input: Input
             }
         }
 
-        case .REFRESH;  run_compilation(editor, platform, panel);
-        case .HIDE;     hide_panel_view(editor, input, panel);
+        case .REFRESH; {
+            view.cursors = {};
+            view.flags |= .CLAMP_SCROLL_TO_CURSOR;
+            start_compilation(platform, document);
+        }
+        case .HIDE;  hide_panel_view(editor, input, panel);
 
         case .DEBUG_PRINT_BYTE_AT_CURSOR; {
             if text_buffer_can_read_at_location(document.buffer, view.cursors.c0) {
@@ -4395,7 +4416,7 @@ execute_directory_lister_action :: (editor: *Editor, platform: Platform, input: 
         case .MARK_ITEM; {
             table_add(*directory_lister.marked_items, view.item_index, null.*);
             view.item_index = clamp(view.item_index + 1, 0, directory_lister.items.count - 1);
-            
+
             item := *view.directory_lister.items[view.item_index];
             editor_log(editor, "Marked %. Run delete_marked_items to delete.", item.text);
         }
@@ -4412,12 +4433,12 @@ execute_directory_lister_action :: (editor: *Editor, platform: Platform, input: 
                 params.userdata = directory_lister;
                 params.proc = (editor: *Editor, platform: Platform, input: Input, userdata: *void) {
                     directory_lister: *Directory_Lister = userdata;
-                    
+
                     delete_count := 0;
                     for directory_lister.items {
                         if table_find(*directory_lister.marked_items, it_index) {
                             filename := String.path_join(directory_lister.backing_directory_path, it.text, separator = "/",, temp);
-                            
+
                             if platform.file_is_directory(filename) {
                                 success  := platform.delete_directory(filename);
                                 if success {
@@ -4435,18 +4456,18 @@ execute_directory_lister_action :: (editor: *Editor, platform: Platform, input: 
                             }
                         }
                     }
-                    
+
                     editor_log(editor, "Deleted % file%", delete_count, maybe_s(delete_count));
-                    
+
                     refresh_directory_lister(platform, directory_lister);
                 }
-                
+
                 open_modal_interaction(editor, platform, input, modal_interaction_confirm_procs, params);
             } else {
                 editor_log(editor, "Nothing to delete");
             }
         }
-        
+
         case .MAKE_DIRECTORY;  open_modal_interaction(editor, platform, input, modal_interaction_make_directory_procs);
         case .RENAME_FILE; #through;
         case .COPY_FILE; {
@@ -4817,7 +4838,7 @@ update_panel :: (editor: *Editor, platform: Platform, input: Input, panel: *Pane
             if view.flags & .CLAMP_SCROLL_TO_CURSOR || view.flags & .CLAMP_SCROLL_TO_START_OF_LINE || view.flags & .CLAMP_SCROLL_TO_END_OF_LINE {
                 scroll_padding_x := min(panel_w * 0.25, cell_w * PANEL_SCROLL_PADDING_CELLS_X);
                 scroll_padding_y := min(panel_h * 0.25, cell_h * PANEL_SCROLL_PADDING_CELLS_Y);
-                
+
                 gutter_width := GUTTER_WIDTH * input.window_scale_factor;
 
                 viewport_rect := drect_from_point_and_size(panel.scroll.target.x + gutter_width, panel.scroll.target.y, panel_content_w, panel_content_h);
@@ -4951,7 +4972,7 @@ update_panel :: (editor: *Editor, platform: Platform, input: Input, panel: *Pane
             if view.flags & .CLAMP_SCROLL_TO_ITEM_INDEX {
                 scroll_padding_x := min(panel_w * 0.25, cell_w * PANEL_SCROLL_PADDING_CELLS_X);
                 scroll_padding_y := min(panel_h * 0.25, cell_h * PANEL_SCROLL_PADDING_CELLS_Y);
-                
+
                 gutter_width := GUTTER_WIDTH * input.window_scale_factor;
 
                 viewport_rect := drect_from_point_and_size(panel.scroll.target.x + gutter_width, panel.scroll.target.y, panel_content_w, panel_content_h);
@@ -5398,7 +5419,7 @@ draw_panel :: (editor: *Editor, input: Input, render_commands: *[..] Render_Comm
                 document_readonly := ifx document.flags & .READONLY then "%" else "-";
 
                 MARGIN :: 2;
-                
+
                 left_part  := tprint("%%% LF   % %", temp_right_pad("", MARGIN), document_modified, document_readonly, temp_right_pad(document_lang, 10), document_name);
                 //                        CRLF
                 right_part := tprint("%\% L% C%", percent, cursor.y + 1, cursor.x + 1);
@@ -5474,7 +5495,7 @@ draw_panel :: (editor: *Editor, input: Input, render_commands: *[..] Render_Comm
                         color   = editor.theme.directory_lister_item_text_color_marked;
                         variant = editor.theme.directory_lister_item_text_variant_marked;
                     }
-                    
+
                     left_part  := item.text;
                     right_part := tprint("% %", temp_right_pad(tprint_size(item.size), 10), ifx item.is_directory then "directory" else "         ");
 
@@ -5490,7 +5511,7 @@ draw_panel :: (editor: *Editor, input: Input, render_commands: *[..] Render_Comm
                                                ifx it == view.item_index then color else set_alpha(color, 0.5), variant,
                                                [], invert_ranges,
                                                binary = false);
-                                               
+
                 }
             }
 
@@ -5516,7 +5537,7 @@ draw_panel :: (editor: *Editor, input: Input, render_commands: *[..] Render_Comm
                 directory_name := get_directory_lister_name(editor, directory_lister);
 
                 MARGIN :: 2;
-                
+
                 left_part  := tprint("%        Directory  %", temp_right_pad("", MARGIN), directory_name);
                 right_part := tprint("%\% L%", percent, item_index + 1);
 
@@ -5645,7 +5666,7 @@ Paren_Pair :: struct {
     open:  u32;
     close: u32;
 }
-                             
+
 TEXT_INDENTATION_PAREN_PAIRS :: Paren_Pair.[
     { #char "{", #char "}" },
     { #char "(", #char ")" },
@@ -5762,7 +5783,7 @@ open_file :: (editor: *Editor, platform: Platform, input: Input, file_path: stri
             refresh_directory_lister(platform, directory_lister);
 
             panel_set_directory_lister(panel, editor, directory_lister);
-            
+
             editor_log(editor, "Opened directory %", file_absolute_path);
         } else {
             log_error("Failed to get absolute path for %", file_path);
@@ -5800,7 +5821,7 @@ open_file :: (editor: *Editor, platform: Platform, input: Input, file_path: stri
                         document_update_tokens(document);
 
                         watch_file(editor, platform, input, document.backing_file_path);
-                        
+
                         editor_log(editor, "Opened %", file_absolute_path);
                     } else {
                         editor_log(editor, "Failed to open file %", file_absolute_path);
@@ -5819,40 +5840,40 @@ open_file :: (editor: *Editor, platform: Platform, input: Input, file_path: stri
 
 save_document :: (editor: *Editor, platform: Platform, input: Input, view: *Document_View) {
     document := view.document;
-    
+
     if document.backing_file_path.count {
         if !document.backing_file_exists || document.flags & .MODIFIED {
             buffer := *document.buffer;
-            
+
             if STRIP_WHITESPACE_ON_SAVE {
                 strip_whitespace(buffer, *view.cursors);
             }
-            
+
             make_directory_if_it_does_not_exist(editor, platform, document.backing_directory_path);
-            
+
             gap_buffer_move_gap_to(*buffer.gb, 0);
             contents := gap_buffer_make_view(buffer.gb, 0, buffer.gb.count, assert_no_allocations = true);
             success := platform.write_file(document.backing_file_path, contents);
             if success {
                 editor_log(editor, "Saved file %", document.backing_file_path);
-                
+
                 document.flags &= ~.MODIFIED;
                 document.flags &= ~.READONLY_BECAUSE_OF_FILESYSTEM_CONFLICT;
-                
+
                 if document.flags & .READONLY {
                     interpolation_init(*view.cursor_color, editor.theme.cursor_color_readonly);
                 } else {
                     interpolation_init(*view.cursor_color, editor.theme.cursor_color);
                 }
-                
+
                 if !document.backing_file_exists {
                     watch_file(editor, platform, input, document.backing_file_path);
                 }
-                
+
                 document.backing_file_exists = true;
                 document.backing_file_time_of_last_save = input.time;
                 document.backing_file_time_of_last_sync = input.time;
-                
+
                 // We sync the modification time and size here, but the filesystem may give us
                 // stale data and our write is not yet visible. If this happens, it will cause
                 // the polling fallback of the file watcher to reload the and rehash the file.
@@ -5863,7 +5884,7 @@ save_document :: (editor: *Editor, platform: Platform, input: Input, view: *Docu
             } else {
                 editor_log(editor, "Failed to write file %", document.backing_file_path);
             }
-            
+
         } else {
             editor_log(editor, "(Already saved)");
         }
@@ -5876,30 +5897,30 @@ save_all_documents :: (editor: *Editor, platform: Platform, input: Input) {
         if document.backing_file_path.count {
             if !document.backing_file_exists || document.flags & .MODIFIED {
                 buffer := *document.buffer;
-                
+
                 if STRIP_WHITESPACE_ON_SAVE {
                     strip_whitespace(buffer, *document.cursors_cold);
                 }
-                
+
                 make_directory_if_it_does_not_exist(editor, platform, document.backing_directory_path);
-                
+
                 gap_buffer_move_gap_to(*buffer.gb, 0);
                 contents := gap_buffer_make_view(buffer.gb, 0, buffer.gb.count, assert_no_allocations = true);
                 success := platform.write_file(document.backing_file_path, contents);
                 if success {
                     editor_log(editor, "Saved %", document.backing_file_path);
-                    
+
                     document.flags &= ~.MODIFIED;
                     document.flags &= ~.READONLY_BECAUSE_OF_FILESYSTEM_CONFLICT;
-                    
+
                     if !document.backing_file_exists {
                         watch_file(editor, platform, input, document.backing_file_path);
                     }
-                    
+
                     document.backing_file_exists = true;
                     document.backing_file_time_of_last_save = input.time;
                     document.backing_file_time_of_last_sync = input.time;
-                    
+
                     // We sync the modification time and size here, but the filesystem may give us
                     // stale data and our write is not yet visible. If this happens, it will cause
                     // the polling fallback of the file watcher to reload the and rehash the file.
@@ -5907,7 +5928,7 @@ save_all_documents :: (editor: *Editor, platform: Platform, input: Input) {
                     document.backing_file_last_synced_modification_time = modification_time;
                     document.backing_file_last_synced_size = size;
                     document.backing_file_last_synced_hash = hash_text_buffer_contents(document.buffer);
-                    
+
                     save_count += 1;
                 } else {
                     editor_log(editor, "Failed to write file %", document.backing_file_path);
@@ -5915,15 +5936,15 @@ save_all_documents :: (editor: *Editor, platform: Platform, input: Input) {
             }
         }
     }
-    
+
     editor_log(editor, "Saved % file%", save_count, maybe_s(save_count));
-    
+
     // Update cursors colors, becuase we just saved everything.
     for * panel: editor.panels {
         if panel.view.kind == .DOCUMENT {
             view := *panel.view._document;
             document := view.document;
-            
+
             if document.flags & .READONLY {
                 interpolation_init(*view.cursor_color, editor.theme.cursor_color_readonly);
             } else {
@@ -5935,38 +5956,38 @@ save_all_documents :: (editor: *Editor, platform: Platform, input: Input) {
 
 reload_document :: (editor: *Editor, platform: Platform, input: Input, view: *Document_View) {
     document := view.document;
-    
+
     if document.backing_file_path {
         success, file_contents := platform.read_file(document.backing_file_path,, temp);
         if success {
             document.backing_file_exists = true;
             document.backing_file_time_of_last_save = input.time;
             document.backing_file_time_of_last_sync = input.time;
-            
+
             _, modification_time, size := platform.file_modification_time_and_size(document.backing_file_path);
             document.backing_file_last_synced_modification_time = modification_time;
             document.backing_file_last_synced_size = size;
             document.backing_file_last_synced_hash = hash_file_contents(file_contents);
-            
+
             original_cursor := view.cursors.c0;
-            
+
             view.cursors.c0 = { 0, 0 };
             view.cursors.c1 = { 0, 0 };
             text_buffer_reset(*document.buffer);
-            
+
             text_buffer_insert(*document.buffer, *view.cursors, file_contents, .OMIT);
             text_buffer_move_to(document.buffer, *view.cursors, original_cursor, false);
-            
+
             document.flags &= ~.MODIFIED;
             document.flags &= ~.READONLY_BECAUSE_OF_FILESYSTEM_CONFLICT;
-            
+
             interpolation_start(*view.cursor_color,
                                 editor.theme.cursor_color_hot, editor.theme.cursor_color,
                                 input.time, CURSOR_FLASH_DURATION);
-            
+
             update_scopes(document);
             document_update_tokens(document);
-            
+
             editor_log(editor, "Reloaded file: %", document.backing_file_path);
         }
     }
@@ -6066,9 +6087,9 @@ refresh_directory_lister :: (platform: Platform, directory_lister: *Directory_Li
             item := array_add(*directory_lister.items);
             item.text = s;
             item.size = it.size;
-            
+
             item.modification_time = it.modification_time;
-            
+
             item.is_symlink   = it.is_symlink;
             item.is_directory = it.is_directory;
         }
@@ -6344,7 +6365,7 @@ document_change_lang :: (document: *Document, lang: Document.Lang) {
 // if you know you are going to set the view soon after.
 panel_init :: (panel: *Panel, editor: *Editor, platform: Platform) {
     panel.arena = make_arena(editor, platform, .LARGE, "Panel"); // TODO(jt): Better debug_label.
-    
+
     panel.highlights.allocator = arena_allocator(panel.arena);
     panel.highlight_index = -1;
 }
@@ -6490,81 +6511,86 @@ strip_whitespace :: (buffer: *Text_Buffer, cursors: *Text_Cursors) -> buffer_cha
     return trimmed;
 }
 
-run_compilation :: (editor: *Editor, platform: Platform, panel: *Panel) {
-    sanity_assert(panel.view.kind == .DOCUMENT);
-    if panel.view.kind != .DOCUMENT {
+start_compilation :: (platform: Platform, document: *Document) {
+    sanity_assert(document.kind == .COMPILATION);
+    if document.kind != .COMPILATION {
         return;
     }
+    
+    array_reset_keeping_memory(*document.compilation_errors);
 
-    view := *panel.view._document;
-    document := view.document;
+    text_buffer_reset(*document.buffer);
+    text_buffer_append(*document.buffer, "Compilation directory: ");
+    text_buffer_append(*document.buffer, document.backing_directory_path);
+    text_buffer_append(*document.buffer, "\n");
+    text_buffer_append(*document.buffer, "Compiling with args: ");
+    text_buffer_append(*document.buffer, document.compilation_args);
+    text_buffer_append(*document.buffer, "\n\n");
 
+    time_start      := platform.get_current_time_monotonic();
+    started, handle := platform.start_process(document.compilation_args, document.backing_directory_path, run_through_os_shell = true);
+
+    if started {
+        if document.compilation_handle != PROCESS_HANDLE_INVALID {
+            platform.kill_process(document.compilation_handle);
+        }
+        
+        document.compilation_handle     = handle;
+        document.compilation_time_start = time_start;
+    } else {
+        text_buffer_append(*document.buffer, "Compilation process failed to start\n");
+    }
+}
+
+poll_compilation :: (platform: Platform, document: *Document) {
     sanity_assert(document.kind == .COMPILATION);
     if document.kind != .COMPILATION {
         return;
     }
 
-    working_directory := get_panel_directory_path(editor, panel);
-    if working_directory.count == 0 {
-        editor_log(editor, "Failed to get working directory for *compilation*");
+    sanity_assert(document.compilation_handle != PROCESS_HANDLE_INVALID);
+    if document.compilation_handle == PROCESS_HANDLE_INVALID {
         return;
     }
 
-    array_reset_keeping_memory(*document.compilation_errors);
-
-    args := document.compilation_args;
-
-    view.cursors = {};
-    text_buffer_reset(*document.buffer);
-    text_buffer_insert(*document.buffer, *view.cursors, "Compilation directory: ", .OMIT);
-    text_buffer_insert(*document.buffer, *view.cursors, working_directory, .OMIT);
-    text_buffer_insert(*document.buffer, *view.cursors, "\n", .OMIT );
-    text_buffer_insert(*document.buffer, *view.cursors, "Compiling with args: ", .OMIT);
-    text_buffer_insert(*document.buffer, *view.cursors, args, .OMIT);
-    text_buffer_insert(*document.buffer, *view.cursors, "\n\n", .OMIT );
-
-    time_before := platform.get_current_time_monotonic();
-    exit_code, exit_type, output, error := platform.run_in_process(args, working_directory, run_through_os_shell = true,, temp);
-    time_after  := platform.get_current_time_monotonic();
-
-    time_elapsed := time_after - time_before;
-
-    // TODO(jt): Interleave stdout and stderr as the process writes to them.
-    if error.count == 0 {
-        text_buffer_insert(*document.buffer, *view.cursors, output, undo_modifier = .OMIT);
-    } else if output.count == 0 {
-        text_buffer_insert(*document.buffer, *view.cursors, error, undo_modifier = .OMIT);
-    } else {
-        text_buffer_insert(*document.buffer, *view.cursors, output, undo_modifier = .OMIT);
-        text_buffer_insert(*document.buffer, *view.cursors, "\nCompilation also wrote to standard error (this will eventually be properly interleaved):\n\n", .OMIT);
-        text_buffer_insert(*document.buffer, *view.cursors, error, undo_modifier = .OMIT);
+    process_found, status, exit_code, out, err := platform.poll_process(document.compilation_handle,, temp);
+    if !process_found {
+        return;
     }
 
-    text_buffer_insert(*document.buffer, *view.cursors, tprint("\nCompilation exited after % seconds with code: % (exit type: %)\n", to_float64_seconds(time_elapsed), exit_code, exit_type), undo_modifier = .OMIT);
-    view.cursors = {};
-    view.flags |= .CLAMP_SCROLL_TO_CURSOR;
+    text_buffer_append(*document.buffer, out);
+    text_buffer_append(*document.buffer, err);
 
-    for :text_buffer_temp_lines line_text, line_index: document.buffer {
-        found, link := find_compilation_link(line_text);
-        if found {
-            ce := array_add(*document.compilation_errors);
-            ce.x0 = count_utf8_chars(String.slice(line_text, 0, link.index));
-            ce.x1 = ce.x0 + count_utf8_chars(String.slice(line_text, link.index, link.count));
-            ce.y  = line_index;
+    if status != .RUNNING {
+        time_end     := platform.get_current_time_monotonic();
+        time_elapsed := time_end - document.compilation_time_start;
 
-            ce.line_number   = link.line_number;
-            ce.column_number = link.column_number;
+        document.compilation_handle = PROCESS_HANDLE_INVALID;
 
-            if link.path_is_absolute {
-                ce.path = arena_push_string(document.arena, link.path);
-            } else {
-                absolute_path := String.path_join(working_directory, link.path, separator = "/",, temp);
-                ce.path = arena_push_string(document.arena, absolute_path);
+        text_buffer_append(*document.buffer, tprint("\nCompilation % after % seconds with code %\n", ifx status == .EXITED then "exited" else "signaled", to_float64_seconds(time_elapsed), exit_code));
+
+        for :text_buffer_temp_lines line_text, line_index: document.buffer {
+            found, link := find_compilation_link(line_text);
+            if found {
+                ce := array_add(*document.compilation_errors);
+                ce.x0 = count_utf8_chars(String.slice(line_text, 0, link.index));
+                ce.x1 = ce.x0 + count_utf8_chars(String.slice(line_text, link.index, link.count));
+                ce.y  = line_index;
+
+                ce.line_number   = link.line_number;
+                ce.column_number = link.column_number;
+
+                if link.path_is_absolute {
+                    ce.path = arena_push_string(document.arena, link.path);
+                } else {
+                    absolute_path := String.path_join(document.backing_directory_path, link.path, separator = "/",, temp);
+                    ce.path = arena_push_string(document.arena, absolute_path);
+                }
+                String.path_overwrite_separators(ce.path, "/");
             }
-            String.path_overwrite_separators(ce.path, "/");
         }
     }
-}
+ }
 
 // TODO(jt): The user experience of this kind of sucks. The first C-l should always recenter. But
 // then we need to remember if it is the first press.

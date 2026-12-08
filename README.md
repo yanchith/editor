@@ -44,7 +44,7 @@ This is an early alpha. Bugs and occasional crashes may happen. Save often.
 
 **Language support**
 
-Only C/C++, Jai, GLSL, Rust and C#, are supported right now. I plan to add support for more languages soon.
+Only C/C++, Jai, GLSL, Rust and C#, are supported right now. I plan to add more languages as I need them.
 If you want to add support for a language for yourself, look at the existing `lang_xyz.jai` files.
 
 **Performance**
@@ -59,14 +59,16 @@ be modifiable through config, for instance animation speeds, sizes and layouts, 
 
 **Misc**
 
-Spawning a process and collecting its output (for compilation or project search) is synchronous for now.
-Long-term, project search will not shell out to external tools at all. Mid-term, the process interaction
-will improve, and project search will get additional external backends (currently, there's only ripgrep).
+The search_in_project command requires Ripgrep to be installed on your system.
+Long-term, project search will not rely on external tools.
 
 ## Contributing
 
-Small bugfixes and performance improvements are accepted, as well as lexers for new programming languages, but if you want to make
-bigger changes, your own version of the editor would be a better place to do that.
+Small bugfixes and performance improvements are welcome, as well as lexers for new programming languages.
+I would speculatively also accept a Linux build, Vulkan renderer for Windows and Linux and Metal renderer for macOS,
+but if you plan to do either of these, please reach out and talk with me first.
+
+If you want to make bigger changes, your own version of the editor would be a better place to do that.
 
 LSPs and MCPs are out of scope. Vim mode too.
 

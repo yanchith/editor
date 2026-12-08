@@ -3,6 +3,7 @@ mini_panel_search_in_project_procs: Mini_Panel_Procs = {
     can_select_text_line,
     init,
     update,
+    poll,
     delete_backward,
     autocomplete,
     confirm,
@@ -124,74 +125,109 @@ update :: (editor: *Editor, platform: Platform, input: Input, buffer_changed: bo
 
             userdata: *Search_Project_Userdata = mp.userdata;
             working_directory := userdata.working_directory;
-
-            exit_code, exit_type, output, error := platform.run_in_process(args, working_directory, run_through_os_shell = false,, temp);
-            if exit_type == {
-                case .FAILED_TO_LAUNCH;  editor_log(editor, "Error: Search failed to launch: %. Command was: %", error, args, show = true); return;
-                case .SIGNALED;          editor_log(editor, "Error: Search signaled: %. Command was: %", error, args, show = true); return;
-            }
-
-            if exit_code != 0 {
-                // It can fail because it didn't find anything. Not necessarily an error.
-                return;
-            }
-
-            // Easier to parse the human readable output than json. How the turntables.
-            found, line, rest := String.split_from_left(output, "\n");
-            while found {
-                defer {
-                    found, line, rest = String.split_from_left(rest, "\n");
+            
+            started, handle := platform.start_process(args, working_directory, run_through_os_shell = false);
+            if started {
+                if mp.process_handle != PROCESS_HANDLE_INVALID {
+                    platform.kill_process(mp.process_handle);
                 }
 
-                s := "";
-                if line.count {
-                    // Assume success and proactively copy to our memory, so that we can run splits on that.
-                    s = arena_push_string(mp.items_arena, line);
-                }
-
-                // Already splitting our memory, so canonicalize_path doesn't need to run twice.
-                success, file_path, numbers_and_match := String.split_from_left(s, ":");
-                if !success {
-                    continue;
-                }
-
-                success=, _line_number, column_number_and_match := String.split_from_left(numbers_and_match, ":");
-                if !success {
-                    continue;
-                }
-
-                success=, _column_number, match := String.split_from_left(column_number_and_match, ":");
-                if !success {
-                    continue;
-                }
-
-                line_number:, success = string_to_int(_line_number, T = s64);
-                if !success {
-                    continue;
-                }
-
-                column_number:, success = string_to_int(_column_number, T = s64);
-                if !success {
-                    continue;
-                }
-
-                canonicalize_path(*file_path);
-
-                item := array_add(*mp.items);
-                item.text = s;
-                // TODO(jt): @Incomplete Scan output to find highlights.
-                item.highlight_x0 = 0;
-                item.highlight_x1 = 0;
-
-                userdata := arena_push(mp.items_arena, Search_Project_Item_Userdata);
-                userdata.file_path = file_path; // Same allocation as s.
-                userdata.line_number = line_number;
-                userdata.column_number = column_number;
-
-                item.userdata = userdata;
+                mp.process_handle = handle;
             }
         }
     }
+}
+
+poll :: (editor: *Editor, platform: Platform, input: Input) {
+    mp := *editor.mini_panel;
+    sanity_assert(mp.open);
+    if !mp.open {
+        return;
+    }
+
+    sanity_assert(mp.process_handle != PROCESS_HANDLE_INVALID);
+    if mp.process_handle == PROCESS_HANDLE_INVALID {
+        return;
+    }
+    
+    process_found, status, exit_code, stdout, _ := platform.poll_process(mp.process_handle,, temp);
+    if !process_found {
+        mp.process_handle = PROCESS_HANDLE_INVALID;
+        return;
+    }
+    
+    // Easier to parse the human readable output than json. How the turntables.
+    found, line, rest := String.split_from_left(stdout, "\n");
+    while found {
+        defer {
+            found, line, rest = String.split_from_left(rest, "\n");
+        }
+        
+        s := "";
+        if line.count {
+            // Assume success and proactively copy to our memory, so that we can run splits on that.
+            s = arena_push_string(mp.items_arena, line);
+        }
+        
+        // Already splitting our memory, so canonicalize_path doesn't need to run twice.
+        success, file_path, numbers_and_match := String.split_from_left(s, ":");
+        if !success {
+            continue;
+        }
+        
+        success=, _line_number, column_number_and_match := String.split_from_left(numbers_and_match, ":");
+        if !success {
+            continue;
+        }
+        
+        success=, _column_number, match := String.split_from_left(column_number_and_match, ":");
+        if !success {
+            continue;
+        }
+        
+        line_number:, success = string_to_int(_line_number, T = s64);
+        if !success {
+            continue;
+        }
+        
+        column_number:, success = string_to_int(_column_number, T = s64);
+        if !success {
+            continue;
+        }
+        
+        canonicalize_path(*file_path);
+        
+        item := array_add(*mp.items);
+        item.text = s;
+        // TODO(jt): @Incomplete Scan output to find highlights.
+        item.highlight_x0 = 0;
+        item.highlight_x1 = 0;
+        
+        userdata := arena_push(mp.items_arena, Search_Project_Item_Userdata);
+        userdata.file_path = file_path; // Same allocation as s.
+        userdata.line_number = line_number;
+        userdata.column_number = column_number;
+        
+        item.userdata = userdata;
+    }
+    
+    if status == {
+        case .RUNNING;
+        case .SIGNALED; {
+            log_error("Ripgrep process signaled!");
+            mp.process_handle = PROCESS_HANDLE_INVALID;
+        }
+        case .EXITED; {
+            // Ripgrep exits with code
+            //   0: ok, found results
+            //   1: ok, but no results
+            //   2: error
+            if exit_code == 2 {
+                log_error("Ripgrep process exited with code %", exit_code);
+            }
+            mp.process_handle = PROCESS_HANDLE_INVALID;
+        }
+    };
 }
 
 delete_backward :: (editor: *Editor, platform: Platform, input: Input) -> buffer_changed: bool {

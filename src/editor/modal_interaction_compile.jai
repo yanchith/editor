@@ -72,12 +72,12 @@ advance :: (editor: *Editor, platform: Platform, input: Input) {
 
     // TODO(jt): @Incomplete Remember the last compile command and pre-fill it.
 
-    compilation_document, compilation_panel := find_or_add_compilation_document(editor, platform, working_directory, args, show = true);
-    assert(compilation_panel.view.kind == .DOCUMENT);
-    compilation_view := *compilation_panel.view._document;
+    document, panel := find_or_add_compilation_document(editor, platform, working_directory, args, show = true);
 
-    // TODO(jt): @Cleanup We got the document only to forget it and now run_compilation has to get it again...
-    run_compilation(editor, platform, compilation_panel);
+    assert(panel.view.kind == .DOCUMENT);
+    panel.view._document.cursors = {};
+    panel.view._document.flags |= .CLAMP_SCROLL_TO_CURSOR;
+    start_compilation(platform, document);
 
     close_modal_interaction(editor, platform, input);
 }

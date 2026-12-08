@@ -9,10 +9,11 @@ File_Info :: struct {
     is_directory: bool;
 }
 
-Exit_Type :: enum s32 {
-    UNSTARTED;
-    STILL_RUNNING;
-    FAILED_TO_LAUNCH;
+Process_Handle :: #type,isa s64; // Not necessarily the underlying platform handle
+PROCESS_HANDLE_INVALID: Process_Handle : -1;
+
+Process_Status :: enum s32 {
+    RUNNING;
     EXITED;
     SIGNALED;
 }
@@ -27,14 +28,17 @@ Platform :: struct {
     get_current_time_monotonic:      () -> Apollo_Time;
     
     set_search_path:                 (search_path: string);
-
                     
-    // TODO(jt): Make a long-running process version of run_in_process.
-    // 
-    // In addition of not having to roundtrip through the interpreter, run_through_os_shell is also
-    // a work-around for missing arg quoting in modules/Process on Unix. Ripgrep would require double quoting,
-    // but only if we ran it via bash.
-    run_in_process:                  (args: string, working_directory: string, run_through_os_shell: bool) -> exit_code: s32, exit_type: Exit_Type, output: string, error: string;
+    // Start a process with start_process. You can check in on the outputs with poll_process,
+    // which also collects the process once it exits or signals. Stop a process prematurely with kill_process.
+    // You should either keep calling poll_process until it naturally exits, or stop it yourself with kill_process.
+    //
+    // The run_through_os_shell param tells us, whether to route the args through cmd.exe/bash. Sometimes you want that, e.g. to
+    // support oneliner shell scripts, but on the other hand calling Ripgrep doesn't need it (and it also introduces problems
+    // with missing arg quoting in modules/Process on Unix).
+    start_process:                   (args: string, working_directory: string, run_through_os_shell: bool) -> started: bool, Process_Handle;
+    poll_process:                    (process_handle: Process_Handle) -> found: bool, Process_Status, exit_code: s64, stdout: /* context.allocator */ string, stderr: /* context.allocator */ string;
+    kill_process:                    (process_handle: Process_Handle);
 
     get_absolute_path:               (path: string) -> success: bool, string;
 
