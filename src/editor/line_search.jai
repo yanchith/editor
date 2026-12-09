@@ -1,31 +1,30 @@
 // TODO(jt): Support regular expressions to be on par with external search tools.
 
-line_search :: (line_to_search: string, parts: [] string, smartcase: bool) -> found: bool, found_indices: [..] s64 {
+line_search :: (line_to_search: string, parts: [] string, smartcase: bool) -> found: bool, found_indices: [] s64 {
     ProfileZone("line_search");
+
+    assert(parts.count > 0);
 
     found_indices: [..] s64;
 
-    if parts.count == 0 {
-        array_add(*found_indices, 0);
-        return true, found_indices; // No queries? We found them all!
-    }
-
     start_index: s64 = 0;
-
     for part: parts {
-        found_index: s64;
-        if smartcase {
-            found_index = find_index_from_left_nocase(line_to_search, part, start_index);
-        } else {
-            found_index = String.find_index_from_left(line_to_search, part, start_index);
+        found_index: s64 = start_index;
+        // Jai's find_index* functions return -1 if you search for an empty string,
+        // but we need the empty string to match against everything.
+        if part.count {
+            if smartcase {
+                found_index = find_index_from_left_nocase(line_to_search, part, start_index);
+            } else {
+                found_index = String.find_index_from_left(line_to_search, part, start_index);
+            }
+            
+            if found_index == -1 {
+                return false, [];
+            }
         }
 
-        if found_index == -1 {
-            arr: [..] s64;
-            return false, arr;
-        }
-
-        array_add(*found_indices, start_index + found_index);
+        array_add(*found_indices, found_index);
 
         start_index = found_index + part.count;
     }
@@ -50,6 +49,11 @@ line_search_prepare_parts :: (line_query: string) -> parts: [] string, smartcase
                 break;
             }
         }
+    }
+    
+    // If line query is empty string or just whitespace, produce at least one part
+    if parts.count == 0 {
+        return [""], smartcase;
     }
 
     return parts, smartcase;

@@ -200,8 +200,6 @@ poll :: (editor: *Editor, platform: Platform, input: Input) {
         item := array_add(*mp.items);
         item.text = s;
         // TODO(jt): @Incomplete Scan output to find highlights.
-        item.highlight_x0 = 0;
-        item.highlight_x1 = 0;
         
         userdata := arena_push(mp.items_arena, Search_Project_Item_Userdata);
         userdata.file_path = file_path; // Same allocation as s.

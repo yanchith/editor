@@ -87,7 +87,11 @@ update :: (editor: *Editor, platform: Platform, input: Input, buffer_changed: bo
 
         search_text := text_buffer_make_view_for_line(mp.buffer, 0,, temp);
         search_parts, smartcase := line_search_prepare_parts(search_text,, temp);
-        search_part1_char_count := ifx search_parts.count then count_utf8_chars(search_parts[0]) else 0;
+        search_part_char_counts: [..] s64;
+        search_part_char_counts.allocator = temp;
+        for search_parts {
+            array_add(*search_part_char_counts, count_utf8_chars(it));
+        }
 
         if panel.view.kind == {
             case .DOCUMENT; {
@@ -106,20 +110,7 @@ update :: (editor: *Editor, platform: Platform, input: Input, buffer_changed: bo
                         for :text_buffer_context_allocator_lines line_text, line_index: document.buffer {
                             found, found_indices := line_search(line_text, search_parts, smartcase,, temp);
                             if found {
-                                found_index := found_indices[0]; // TODO(jt): @Incomplete Highlight all found parts.
-
                                 s := line_text;
-
-                                x0 := found_index;
-                                if !document.buffer.binary_mode {
-                                    x0 = count_utf8_chars(String.slice(line_text, 0, found_index));
-                                }
-                                x1 := x0 + search_part1_char_count;
-
-                                highlight := array_add(*panel.highlights);
-                                highlight.x0 = x0;
-                                highlight.x1 = x1;
-                                highlight.y  = line_index;
 
                                 item_index := mp.items.count;
                                 item := array_add(*mp.items);
@@ -127,13 +118,24 @@ update :: (editor: *Editor, platform: Platform, input: Input, buffer_changed: bo
                                 if document.buffer.binary_mode {
                                     item.flags |= .BINARY;
                                 }
-                                item.highlight_x0 = x0;
-                                item.highlight_x1 = x1;
+
+                                for fi, fi_index: found_indices {
+                                    x0 := ifx document.buffer.binary_mode then fi else count_utf8_chars(String.slice(line_text, 0, fi));
+                                    x1 := x0 + search_part_char_counts[fi_index];
+                                    inline_array_maybe_add(*item.highlights, { x0, x1 });
+                                }
+
+                                // TODO(jt): @Incomplete It would be cool to add subhighlights here for each match on the line.
+                                highlight := array_add(*panel.highlights);
+                                highlight.x0 = item.highlights[0].x0;
+                                highlight.x1 = item.highlights[item.highlights.count - 1].x1;
+                                highlight.y  = line_index;
+
                                 item.line_number_or_zero = line_index + 1;
                                 item.line_number_padding = SEARCH_LINE_NUMBER_PADDING;
 
                                 item_userdata := arena_push(mp.items_arena, Search_Item_Userdata);
-                                item_userdata.x = x0;
+                                item_userdata.x = item.highlights[0].x0;
                                 item_userdata.y = line_index;
 
                                 item.userdata = item_userdata;
@@ -164,31 +166,29 @@ update :: (editor: *Editor, platform: Platform, input: Input, buffer_changed: bo
 
                 if directory_lister {
                     // TODO(jt): @Cleanup We call it old_cursor_y here to disambiguate from
-                    // item_index... because both a directory_lister panel and the minipanel have them.
+                    // item_index... because both a directory lister and the minipanel have them.
                     old_cursor_y   := view.item_index;
                     new_item_index := -1;
 
                     for directory_lister.items {
                         found, found_indices := line_search(it.text, search_parts, smartcase,, temp);
                         if found {
-                            found_index := found_indices[0]; // TODO(jt): @Incomplete Highlight all found parts.
-
                             line_number_prefix := temp_right_pad(tprint("%  ", it_index + 1), 4);
                             s := sprint("%%", line_number_prefix, it.text,, arena_allocator(mp.items_arena));
-
-                            x0 := found_index;
-                            x1 := x0 + search_part1_char_count;
-
-                            highlight := array_add(*panel.highlights);
-                            highlight.x0 = x0;
-                            highlight.x1 = x1;
-                            highlight.y  = it_index;
 
                             item_index := mp.items.count;
                             item := array_add(*mp.items);
                             item.text = s;
-                            item.highlight_x0 = line_number_prefix.count + x0;
-                            item.highlight_x1 = line_number_prefix.count + x1;
+                            for fi, fi_index: found_indices {
+                                x0 := fi;
+                                x1 := x0 + search_part_char_counts[fi_index];
+                                inline_array_maybe_add(*item.highlights, { line_number_prefix.count + x0, line_number_prefix.count + x1 });
+                            }
+
+                            highlight := array_add(*panel.highlights);
+                            highlight.x0 = item.highlights[0].x0;
+                            highlight.x1 = item.highlights[item.highlights.count - 1].x1;
+                            highlight.y  = it_index;
 
                             item_userdata := arena_push(mp.items_arena, Search_Item_Userdata);
                             item_userdata.x = 0;
@@ -258,7 +258,7 @@ update :: (editor: *Editor, platform: Platform, input: Input, buffer_changed: bo
 }
 
 poll :: (editor: *Editor, platform: Platform, input: Input) {
-    
+
 }
 
 delete_backward :: (editor: *Editor, platform: Platform, input: Input) -> buffer_changed: bool {

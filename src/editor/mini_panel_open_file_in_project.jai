@@ -72,7 +72,11 @@ update :: (editor: *Editor, platform: Platform, input: Input, buffer_changed: bo
         filename_char_count := mp.buffer.line_chars[0];
 
         filename_parts, smartcase := line_search_prepare_parts(filename,, temp);
-        filename_part1_char_count := ifx filename_parts.count then count_utf8_chars(filename_parts[0]) else 0;
+        filename_part_char_counts: [..] s64;
+        filename_part_char_counts.allocator = temp;
+        for filename_parts {
+            array_add(*filename_part_char_counts, count_utf8_chars(it));
+        }
 
         working_directory: string;
         {
@@ -84,19 +88,19 @@ update :: (editor: *Editor, platform: Platform, input: Input, buffer_changed: bo
         for file_list {
             found, found_indices := line_search(it.absolute_path, filename_parts, smartcase,, temp);
             if found {
-                found_index := found_indices[0]; // TODO(jt): @Incomplete Highlight all found parts.
-
                 s := "";
                 if it.absolute_path.count {
                     s = arena_push_string(mp.items_arena, it.absolute_path);
                 }
 
-                x0 := count_utf8_chars(String.slice(it.absolute_path, 0, found_index));
-
                 item := array_add(*mp.items);
                 item.text = s;
-                item.highlight_x0 = x0;
-                item.highlight_x1 = x0 + filename_part1_char_count;
+
+                for fi, fi_index: found_indices {
+                    x0 := count_utf8_chars(String.slice(it.absolute_path, 0, fi));
+                    x1 := x0 + filename_part_char_counts[fi_index];
+                    inline_array_maybe_add(*item.highlights, { x0, x1 });
+                }
             }
         }
 
@@ -105,7 +109,7 @@ update :: (editor: *Editor, platform: Platform, input: Input, buffer_changed: bo
 }
 
 poll :: (editor: *Editor, platform: Platform, input: Input) {
-    
+
 }
 
 delete_backward :: (editor: *Editor, platform: Platform, input: Input) -> buffer_changed: bool {

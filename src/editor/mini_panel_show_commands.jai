@@ -77,7 +77,11 @@ update :: (editor: *Editor, platform: Platform, input: Input, buffer_changed: bo
 
         search_text := text_buffer_make_view_for_line(mp.buffer, 0,, temp);
         search_parts, smartcase := line_search_prepare_parts(search_text,, temp);
-        search_part1_char_count := ifx search_parts.count then count_utf8_chars(search_parts[0]) else 0;
+        search_part_char_counts: [..] s64;
+        search_part_char_counts.allocator = temp;
+        for search_parts {
+            array_add(*search_part_char_counts, count_utf8_chars(it));
+        }
 
         actions_to_search_names: [..] string;
         actions_to_search_names.allocator = temp;
@@ -169,16 +173,16 @@ update :: (editor: *Editor, platform: Platform, input: Input, buffer_changed: bo
         for actions_to_search_names {
             found, found_indices := line_search(it, search_parts, smartcase,, temp);
             if found {
-                found_index := found_indices[0]; // TODO(jt): @Incomplete Highlight all found parts.
-
-                x0 := count_utf8_chars(String.slice(it, 0, found_index));
-
                 s := arena_push_string(mp.items_arena, it);
 
                 item := array_add(*mp.items);
                 item.text = s;
-                item.highlight_x0 = x0;
-                item.highlight_x1 = x0 + search_part1_char_count;
+
+                for fi, fi_index: found_indices {
+                    x0 := count_utf8_chars(String.slice(it, 0, fi));
+                    x1 := x0 + search_part_char_counts[fi_index];
+                    inline_array_maybe_add(*item.highlights, { x0, x1 });
+                }
 
                 userdata := arena_push(mp.items_arena, Show_Commands_Item_Userdata);
                 userdata.kind = .UNINITIALIZED;

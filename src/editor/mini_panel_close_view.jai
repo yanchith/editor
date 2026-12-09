@@ -46,7 +46,11 @@ update :: (editor: *Editor, platform: Platform, input: Input, buffer_changed: bo
 
         search_text := text_buffer_make_view_for_line(mp.buffer, 0,, temp);
         search_parts, smartcase := line_search_prepare_parts(search_text,, temp);
-        search_part1_char_count := ifx search_parts.count then count_utf8_chars(search_parts[0]) else 0;
+        search_part_char_counts: [..] s64;
+        search_part_char_counts.allocator = temp;
+        for search_parts {
+            array_add(*search_part_char_counts, count_utf8_chars(it));
+        }
 
         max_time_of_last_activation: Apollo_Time;
 
@@ -64,8 +68,6 @@ update :: (editor: *Editor, platform: Platform, input: Input, buffer_changed: bo
 
             found, found_indices := line_search(document_name, search_parts, smartcase,, temp);
             if found {
-                found_index := found_indices[0]; // TODO(jt): @Incomplete Highlight all found parts.
-
                 // Select the most recent document. (This is hopefully the current view.)
                 if it.time_of_last_activation > max_time_of_last_activation {
                     max_time_of_last_activation = it.time_of_last_activation;
@@ -77,12 +79,14 @@ update :: (editor: *Editor, platform: Platform, input: Input, buffer_changed: bo
                     s = arena_push_string(mp.items_arena, document_name);
                 }
 
-                x0 := count_utf8_chars(String.slice(document_name, 0, found_index));
-
                 item := array_add(*mp.items);
                 item.text = s;
-                item.highlight_x0 = x0;
-                item.highlight_x1 = x0 + search_part1_char_count;
+
+                for fi, fi_index: found_indices {
+                    x0 := count_utf8_chars(String.slice(document_name, 0, fi));
+                    x1 := x0 + search_part_char_counts[fi_index];
+                    inline_array_maybe_add(*item.highlights, { x0, x1 });
+                }
 
                 userdata := arena_push(mp.items_arena, Close_View_Item_Userdata);
                 userdata.kind = .DOCUMENT;
@@ -103,19 +107,20 @@ update :: (editor: *Editor, platform: Platform, input: Input, buffer_changed: bo
 
             found, found_indices := line_search(directory_name, search_parts, smartcase,, temp);
             if found {
-                found_index := found_indices[0]; // TODO(jt): @Incomplete Highlight all found parts.
-
                 s := "";
                 if directory_name.count {
                     s = arena_push_string(mp.items_arena, directory_name);
                 }
 
-                x0 := count_utf8_chars(String.slice(directory_name, 0, found_index));
 
                 item := array_add(*mp.items);
                 item.text = s;
-                item.highlight_x0 = x0;
-                item.highlight_x1 = x0 + search_part1_char_count;
+
+                for fi, fi_index: found_indices {
+                    x0 := count_utf8_chars(String.slice(directory_name, 0, fi));
+                    x1 := x0 + search_part_char_counts[fi_index];
+                    inline_array_maybe_add(*item.highlights, { x0, x1 });
+                }
 
                 userdata := arena_push(mp.items_arena, Close_View_Item_Userdata);
                 userdata.kind = .DIRECTORY_LISTER;
@@ -130,7 +135,7 @@ update :: (editor: *Editor, platform: Platform, input: Input, buffer_changed: bo
 }
 
 poll :: (editor: *Editor, platform: Platform, input: Input) {
-    
+
 }
 
 delete_backward :: (editor: *Editor, platform: Platform, input: Input) -> buffer_changed: bool {

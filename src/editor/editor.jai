@@ -10,6 +10,7 @@ TODO(jt): Known serious bugs:
 - Windows: Renderer stutter when we start animating after a period of inactivity.
 - On macOS, we can't list the contents of '/'
 - The C lexer got slower since 0.0.3. (20ms -> 30ms on kb_text_shape). Find out why and fix!
+- We can't spawn a process on macOS sometimes:  4676.219236 ERROR Process/posix.jai              Could not receive pipe handles from child: 40 Message too long
 
 TODO(jt): Roadmap:
 
@@ -644,9 +645,8 @@ Mini_Panel :: struct {
     Item :: struct {
         text: string;
         flags: Flags;
-        highlights: Inline_Array(Highlight, 4); // TODO(jt): Start using this instead of highlight_x0/x1.
-        highlight_x0: s64;
-        highlight_x1: s64;
+
+        highlights: Inline_Array(Highlight, 8);
 
         // The proc that adds items can put things in here for the other procs. Allocated with items_arena.
         userdata: *void;
@@ -1525,18 +1525,20 @@ update_and_render :: (editor: *Editor, platform: Platform, renderer: Renderer, i
                     invert_ranges: [..] Font_Invert_Range;
                     invert_ranges.allocator = temp;
 
-                    if it == mp.item_index {
-                        y0 := cast(f32, mp_y + cast(f64, it + 1) * cell_h - mini_viewport_y0);
-                        y1 := cast(f32, mp_y + cast(f64, it + 2) * cell_h - mini_viewport_y0);
-                        draw_rect(*render_commands, mp_x0, y0, mp_x1, y1, editor.theme.mini_panel_line_color);
-
+                    y0 := cast(f32, mp_y + cast(f64, it + 1) * cell_h - mini_viewport_y0);
+                    y1 := cast(f32, mp_y + cast(f64, it + 2) * cell_h - mini_viewport_y0);
+                    
+                    for highlight: item.highlights {
                         // TODO(jt): @Speed We need an incremental version of font_compute_position_on_line
-                        // that can resume where it left of last time. In can see multiple places in this
-                        // file where that would be useful. It will become more important for long lines.
-                        x0 := item.line_number_padding * cell_w + font_compute_position_on_line(editor.font, item.text, item.highlight_x0, binary = cast(bool, item.flags & .BINARY));
-                        x1 := item.line_number_padding * cell_w + font_compute_position_on_line(editor.font, item.text, item.highlight_x1, binary = cast(bool, item.flags & .BINARY));
+                        // that can resume where it left of last time.
+                        x0 := item.line_number_padding * cell_w + font_compute_position_on_line(editor.font, item.text, highlight.x0, binary = cast(bool, item.flags & .BINARY));
+                        x1 := item.line_number_padding * cell_w + font_compute_position_on_line(editor.font, item.text, highlight.x1, binary = cast(bool, item.flags & .BINARY));
 
                         draw_rect(*render_commands, mp_x0 + cast(f32, x0), y0, mp_x0 + cast(f32, x1), y1, editor.theme.highlight_color);
+                    }
+                    
+                    if it == mp.item_index {
+                        draw_rect(*render_commands, mp_x0, y0, mp_x1, y1, editor.theme.mini_panel_line_color);
 
                         if editor.theme.invert_color_under_selected_mini_panel_line {
                             invert_range := array_add(*invert_ranges);

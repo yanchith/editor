@@ -97,13 +97,16 @@ update :: (editor: *Editor, platform: Platform, input: Input, buffer_changed: bo
         path_prefix = String.trim_right(path_prefix, "/");
 
         filename_parts, smartcase := line_search_prepare_parts(filename,, temp);
-        filename_part1_char_count := ifx filename_parts.count then count_utf8_chars(filename_parts[0]) else 0;
+        filename_part_char_counts: [..] s64;
+        filename_part_char_counts.allocator = temp;
+        for filename_parts {
+            array_add(*filename_part_char_counts, count_utf8_chars(it));
+        }
 
         if String.ends_with(path_text, "/") || filename == "." {
             self_dir := array_add(*mp.items);
             self_dir.text = ".";
-            self_dir.highlight_x0 = 0;
-            self_dir.highlight_x1 = filename.count;
+            inline_array_maybe_add(*self_dir.highlights, { 0, filename.count });
 
             userdata := arena_push(mp.items_arena, Open_File_Item_Userdata);
             userdata.full_file_path = path_prefix;
@@ -122,8 +125,7 @@ update :: (editor: *Editor, platform: Platform, input: Input, buffer_changed: bo
 
                 parent_dir := array_add(*mp.items);
                 parent_dir.text = "..";
-                parent_dir.highlight_x0 = 0;
-                parent_dir.highlight_x1 = filename.count;
+                inline_array_maybe_add(*parent_dir.highlights, { 0, filename.count });
 
                 userdata := arena_push(mp.items_arena, Open_File_Item_Userdata);
                 userdata.full_file_path = full_file_path;
@@ -137,19 +139,21 @@ update :: (editor: *Editor, platform: Platform, input: Input, buffer_changed: bo
         for file_list {
             found, found_indices := line_search(it.name, filename_parts, smartcase,, temp);
             if found {
-                found_index := found_indices[0]; // TODO(jt): @Incomplete Highlight all found parts.
-
                 s := "";
                 if it.name.count {
                     s = arena_push_string(mp.items_arena, it.name);
                 }
 
-                x0 := count_utf8_chars(String.slice(it.name, 0, found_index));
 
                 item := array_add(*mp.items);
                 item.text = s;
-                item.highlight_x0 = x0;
-                item.highlight_x1 = x0 + filename_part1_char_count;
+
+                for fi, fi_index: found_indices {
+                    x0 := count_utf8_chars(String.slice(it.name, 0, fi));
+                    x1 := x0 + filename_part_char_counts[fi_index];
+                    inline_array_maybe_add(*item.highlights, { x0, x1 });
+                }
+                
                 item.userdata = null;
 
                 if it.absolute_path.count {
