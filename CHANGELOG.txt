@@ -29,6 +29,8 @@ New features:
 - Compile commands are now executed through a system shell (cmd.exe or bash), so you can do stuff
   like 'cd source && build.sh' instead of just starting an executable with an argument list.
 - Compile commands and project search now communicate with the external process asynchronously, not blocking the main editor process.
+- Item search in the mini panel now highlights all matched parts of the string. The search command specificically doesn't yet highlight
+  all matches in the panel itself, but that change is coming.
 
 Speed improvements:
 

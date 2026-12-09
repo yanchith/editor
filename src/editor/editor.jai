@@ -93,7 +93,7 @@ TODO(jt): Roadmap:
 - [X] Mouse interaction in the mini panel (text selection, item clicking)
 - [X] Mouse interaction in the modal interaction (text selection)
 - [ ] Keep displaying (and updating) panel selection while SEARCH is active.
-- [ ] SEARCH should highlight all matches in the current view, not just the first one on the line.
+- [X] SEARCH should highlight all matches in the current view, not just the first one on the line.
 - [X] Animate scrolling in mini panel.
 - [X] Animate opening of the mini panel.
 - [X] Cursor flash in mini panel and modal interaction.
