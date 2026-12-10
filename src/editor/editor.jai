@@ -9,7 +9,6 @@ TODO(jt): Known serious bugs:
 - Indenting large blocks of code (or entire files) takes too long. We need to do some kind of incremental/cooperative thing going.
 - Windows: Renderer stutter when we start animating after a period of inactivity.
 - On macOS, we can't list the contents of '/'
-- The C lexer got slower since 0.0.3. (20ms -> 30ms on kb_text_shape). Find out why and fix!
 - We can't spawn a process on macOS sometimes:  4676.219236 ERROR Process/posix.jai              Could not receive pipe handles from child: 40 Message too long
 
 TODO(jt): Roadmap:
