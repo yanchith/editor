@@ -92,7 +92,7 @@ TODO(jt): Roadmap:
 - [X] Compilation links for C# (dotnet build) and TypeScript (tsc): <filepath>(<line>,<col>)
 - [X] Mouse interaction in the mini panel (text selection, item clicking)
 - [X] Mouse interaction in the modal interaction (text selection)
-- [ ] Keep displaying (and updating) panel selection while SEARCH is active.
+- [X] Keep displaying (and updating) panel selection while SEARCH is active.
 - [X] SEARCH should highlight all matches in the current view, not just the first one on the line.
 - [X] Animate scrolling in mini panel.
 - [X] Animate opening of the mini panel.
@@ -3267,16 +3267,16 @@ execute_panel_action :: (editor: *Editor, platform: Platform, input: Input, pane
     if #complete action == {
         case .NONE;  return false;
 
-        case .SHOW_COMMANDS;         open_mini_panel(editor, platform, input, mini_panel_show_commands_procs);
-        case .SEARCH;                open_mini_panel(editor, platform, input, mini_panel_search_procs);
+        case .SHOW_COMMANDS;           open_mini_panel(editor, platform, input, mini_panel_show_commands_procs);
+        case .SEARCH;                  open_mini_panel(editor, platform, input, mini_panel_search_procs);
 
         case .OPEN_FILE_OR_DIRECTORY;  open_mini_panel(editor, platform, input, mini_panel_open_file_procs);
         case .SWITCH_VIEW;             open_mini_panel(editor, platform, input, mini_panel_switch_view_procs);
         case .CLOSE_VIEW;              open_mini_panel(editor, platform, input, mini_panel_close_view_procs);
 
-        case .RECENTER;              recenter_panel(panel, editor, input);
-        case .MOVE_UP_ONE_SCREEN;    scroll_panel_up_one_screen(panel, editor, input, editor.font.line_height_in_pixels, consumed_shift);
-        case .MOVE_DOWN_ONE_SCREEN;  scroll_panel_down_one_screen(panel, editor, input, editor.font.line_height_in_pixels, consumed_shift);
+        case .RECENTER;                recenter_panel(panel, editor, input);
+        case .MOVE_UP_ONE_SCREEN;      scroll_panel_up_one_screen(panel, editor, input, editor.font.line_height_in_pixels, consumed_shift);
+        case .MOVE_DOWN_ONE_SCREEN;    scroll_panel_down_one_screen(panel, editor, input, editor.font.line_height_in_pixels, consumed_shift);
 
         case .SPLIT_PANEL_HORIZONTALLY; {
             if editor.active_view == .FULL {

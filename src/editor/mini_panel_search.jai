@@ -236,7 +236,7 @@ update :: (editor: *Editor, platform: Platform, input: Input, buffer_changed: bo
                     view := *panel.view._document;
                     document := view.document;
 
-                    text_buffer_move_to(document.buffer, *view.cursors, x, y, false);
+                    text_buffer_move_to(document.buffer, *view.cursors, x, y, view.selecting);
 
                     view.flags |= .CLAMP_SCROLL_TO_CURSOR;
                     view.flags |= .RECEIVED_INDIRECT_KEYBOARD_INTERACTION;
@@ -308,7 +308,7 @@ confirm :: (editor: *Editor, platform: Platform, input: Input) -> buffer_changed
                 document := view.document;
 
                 if document {
-                    text_buffer_move_to(document.buffer, *view.cursors, x, y, false);
+                    text_buffer_move_to(document.buffer, *view.cursors, x, y, view.selecting);
                     view.flags |= .CLAMP_SCROLL_TO_CURSOR;
 
                     userdata: *Search_Userdata = mp.userdata;

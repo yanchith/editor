@@ -73,6 +73,7 @@ Other:
   or plug/unplug monitors on the fly and everything should stay good.
 - Directory listings are now called Directory listers. In config, keybinds.listing is now
   an alias for keybinds.directory_lister, but that will eventually stop working.
+- The search command now doesn't destroy selections created with start_selecting/stop_selecting.
 
 alpha 0.0.3
 -----------
