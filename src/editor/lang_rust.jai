@@ -501,7 +501,7 @@ parse_char_literal_or_lifetime :: (lexer: *Lexer, token: *Token) {
     Advance :: () #expand {
         lexer_advance(lexer);
         if lexer.input.count == 0 {
-            `return;
+            return,invoker;
         }
         c = lexer.input[0];
     }
@@ -509,7 +509,7 @@ parse_char_literal_or_lifetime :: (lexer: *Lexer, token: *Token) {
     AdvanceHorizontally :: () #expand {
         lexer_advance_horizontally(lexer);
         if lexer.input.count == 0 {
-            `return;
+            return,invoker;
         }
         c = lexer.input[0];
     }

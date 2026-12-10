@@ -168,7 +168,7 @@ profiler_get_zone_count :: () -> s64 {
         frame_start_tsc:  u64;
     }
 
-    __ProfileZone :: ($zone_index: s64) #expand {
+    __ProfileZone :: ($zone_index: s64, caller := #scope_caller) #expand {
         parent_zone_index := __profiler.current_zone_index;
         __profiler.current_zone_index = zone_index;
 
@@ -176,7 +176,7 @@ profiler_get_zone_count :: () -> s64 {
         current_zone_elapsed_inclusive := current_zone.elapsed_inclusive;
 
         start := System.read_cpu_counter();
-        `defer {
+        defer,scope(caller) {
             end := System.read_cpu_counter();
 
             elapsed: u64 = ---;

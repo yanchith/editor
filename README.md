@@ -33,7 +33,7 @@ jai -optimized_debug build.jai - -bundle -no-sanity -no-windows-console
 
 The build file contains information about more options.
 
-Tested on Jai version `0.2.032`.
+Tested on Jai version `0.3.02`.
 
 The code compiles and runs on Windows and macOS (although the macOS build isn't signed).
 Linux support coming soon.
@@ -69,8 +69,6 @@ I would speculatively also accept a Linux build, Vulkan renderer for Windows and
 but if you plan to do either of these, please reach out and talk with me first.
 
 If you want to make bigger changes, your own version of the editor would be a better place to do that.
-
-LSPs and MCPs are out of scope. Vim mode too.
 
 ## Acknowledgements
 

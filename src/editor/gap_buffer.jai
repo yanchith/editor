@@ -217,22 +217,23 @@ gap_buffer_make_view :: (gb: Gap_Buffer, index: s64, count: s64, force_allocate 
     return result;
 }
 
-for_expansion :: (gb: *Gap_Buffer, body: Code, flags: For_Flags) #expand {
+for_expansion :: (gb: *Gap_Buffer, body: Code, flags: For_Flags, iterators: Scope, body_scope: Scope) #expand {
     REVERSE :: cast(bool, flags & .REVERSE);
     POINTER :: cast(bool, flags & .POINTER);
     #assert !REVERSE "Gap_Buffer does not support reverse iteration (yet)";
     #assert !POINTER "Gap_Buffer does not support pointer iteration (yet)";
 
     for i: 0..gb.count - 1 {
-        `it_index := i;
-        `it: u8;
+        it_index := i;
+        it: u8;
         if it_index <= gb.gap_index {
             it = gb.bytes[i];
         } else {
             it = gb.bytes[i + gb.gap_count];
         }
 
-        #insert (remove=#assert(false, "Gap_Buffer iteration does not support 'remove'")) body;
+        #scope_bind(iterators)(it, it_index);
+        #insert,scope(body_scope) (remove=#assert(false, "Gap_Buffer iteration does not support 'remove'")) body;
     }
 }
 

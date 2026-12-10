@@ -471,9 +471,11 @@ arena_reset :: inline (arena: *Arena, overwrite_memory := DEFAULT_OVERWRITE_MEMO
     arena_pop_to_mark(arena, { 0 }, overwrite_memory);
 }
 
-ArenaPopScope :: (arena: *Arena) #expand {
-    __mark := arena_get_mark(arena);
-    `defer arena_pop_to(arena, __mark);
+ArenaPopScope :: (arena: *Arena, caller := #scope_caller) #expand {
+    mark := arena_get_mark(arena);
+    defer,scope(caller) {
+        arena_pop_to(arena, mark);
+    }
 }
 
 #scope_file

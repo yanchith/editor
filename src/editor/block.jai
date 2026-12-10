@@ -1,4 +1,4 @@
-Scope :: struct {
+Block :: struct {
     loc0: Text_Location;
     loc1: Text_Location;
 
@@ -19,7 +19,7 @@ Scope :: struct {
 
         PREFIXED_OPEN  :: 0x01; // The opening paren has text before it, e.g. 'for {'.
         PREFIXED_CLOSE :: 0x02; // The closing paren has text before it.
-        HANGING        :: 0x04; // Casey-style scope, e.g. 'hwnd = CreateWindowExW(0,' (continues on the next line).
+        HANGING        :: 0x04; // Casey-style block, e.g. 'hwnd = CreateWindowExW(0,' (continues on the next line).
     }
 }
 
@@ -30,52 +30,52 @@ Scope :: struct {
 // TODO(jt): @Speed For documents above ~2MB, this also causes us to miss frames for every edit.
 // The problem is 2MB isn't really that large. This needs to become 10x faster AND we should also
 // think about doing an incremental thing.
-update_scopes :: (document: *Document) {
-    ProfileZone("update_scopes");
+update_blocks :: (document: *Document) {
+    ProfileZone("update_blocks");
 
     sanity_assert(document != null);
     if document == null {
         return;
     }
 
-    array_reset_keeping_memory(*document.scopes);
+    array_reset_keeping_memory(*document.blocks);
 
     if document.buffer.binary_mode                         return;
     if document.buffer.gb.count > INDENTATION_CUTOFF_SIZE  return;
 
     if #complete document.lang == {
         case .TEXT; {
-            _update_scopes(document, TEXT_INDENTATION_PAREN_PAIRS,
+            _update_blocks(document, TEXT_INDENTATION_PAREN_PAIRS,
                            "",
                            "", "", false,
                            "", "", "");
         }
         case .C; {
-            _update_scopes(document, LANG_C_INDENTATION_PAREN_PAIRS,
+            _update_blocks(document, LANG_C_INDENTATION_PAREN_PAIRS,
                            LANG_C_LINE_COMMENT,
                            LANG_C_BLOCK_COMMENT_START, LANG_C_BLOCK_COMMENT_END, LANG_C_BLOCK_COMMENTS_CAN_NEST,
                            LANG_C_CHAR, LANG_C_SINGLE_LINE_STRING, LANG_C_MULTI_LINE_STRING);
         }
         case .CSHARP; {
-            _update_scopes(document, LANG_CSHARP_INDENTATION_PAREN_PAIRS,
+            _update_blocks(document, LANG_CSHARP_INDENTATION_PAREN_PAIRS,
                            LANG_CSHARP_LINE_COMMENT,
                            LANG_CSHARP_BLOCK_COMMENT_START, LANG_CSHARP_BLOCK_COMMENT_END, LANG_CSHARP_BLOCK_COMMENTS_CAN_NEST,
                            LANG_CSHARP_CHAR, LANG_CSHARP_SINGLE_LINE_STRING, LANG_CSHARP_MULTI_LINE_STRING);
         }
         case .JAI; {
-            _update_scopes(document, LANG_JAI_INDENTATION_PAREN_PAIRS,
+            _update_blocks(document, LANG_JAI_INDENTATION_PAREN_PAIRS,
                            LANG_JAI_LINE_COMMENT,
                            LANG_JAI_BLOCK_COMMENT_START, LANG_JAI_BLOCK_COMMENT_END, LANG_JAI_BLOCK_COMMENTS_CAN_NEST,
                            LANG_JAI_CHAR, LANG_JAI_SINGLE_LINE_STRING, LANG_JAI_MULTI_LINE_STRING);
         }
         case .GLSL; {
-            _update_scopes(document, LANG_GLSL_INDENTATION_PAREN_PAIRS,
+            _update_blocks(document, LANG_GLSL_INDENTATION_PAREN_PAIRS,
                            LANG_GLSL_LINE_COMMENT,
                            LANG_GLSL_BLOCK_COMMENT_START, LANG_GLSL_BLOCK_COMMENT_END, LANG_GLSL_BLOCK_COMMENTS_CAN_NEST,
                            LANG_GLSL_CHAR, LANG_GLSL_SINGLE_LINE_STRING, LANG_GLSL_MULTI_LINE_STRING);
         }
         case .RUST; {
-            _update_scopes(document, LANG_RUST_INDENTATION_PAREN_PAIRS,
+            _update_blocks(document, LANG_RUST_INDENTATION_PAREN_PAIRS,
                            LANG_RUST_LINE_COMMENT,
                            LANG_RUST_BLOCK_COMMENT_START, LANG_RUST_BLOCK_COMMENT_END, LANG_RUST_BLOCK_COMMENTS_CAN_NEST,
                            LANG_RUST_CHAR, LANG_RUST_SINGLE_LINE_STRING, LANG_RUST_MULTI_LINE_STRING);
@@ -83,24 +83,24 @@ update_scopes :: (document: *Document) {
     }
 }
 
-find_scope_for_location :: (document: Document, loc: Text_Location, x0_inclusive := true, x1_inclusive := true, y0_inclusive := true, y1_inclusive := true) -> *Scope {
-    ProfileZone("find_scope_for_location");
+find_block_for_location :: (document: Document, loc: Text_Location, x0_inclusive := true, x1_inclusive := true, y0_inclusive := true, y1_inclusive := true) -> *Block {
+    ProfileZone("find_block_for_location");
 
-    scopes := document.scopes;
-    if !scopes.count {
+    blocks := document.blocks;
+    if !blocks.count {
         return null;
     }
 
-    scope := *scopes[0];
+    block := *blocks[0];
 
-    while scope.first_child_index != -1 {
-        sibling_index := scope.first_child_index;
+    while block.first_child_index != -1 {
+        sibling_index := block.first_child_index;
 
         while sibling_index != -1 {
-            sibling := *scopes[sibling_index];
+            sibling := *blocks[sibling_index];
             if contains(sibling, loc, x0_inclusive, x1_inclusive, y0_inclusive, y1_inclusive) {
-                // We found a sibling that contains our location. Set it as the current scope, so that we nest to it.
-                scope = sibling;
+                // We found a sibling that contains our location. Set it as the current block, so that we nest to it.
+                block = sibling;
                 break;
             }
 
@@ -113,45 +113,45 @@ find_scope_for_location :: (document: Document, loc: Text_Location, x0_inclusive
         }
     }
 
-    return scope;
+    return block;
 }
 
 find_indentation_level_for_line :: (document: Document, y: s64) -> s64 {
-    get_level :: inline (scope: Scope) -> s64 {
-        // Apply indentation level from our per-parsed tree. A scope can be both PREFIXED_OPEN and HANGING,
+    get_level :: inline (block: Block) -> s64 {
+        // Apply indentation level from our per-parsed tree. A block can be both PREFIXED_OPEN and HANGING,
         // in which case HANGING indentation wins.
-        level := scope.indentation_level;
-        if scope.indentation_flags & .HANGING {
-            level = scope.indentation_level_hanging;
-        } else if scope.indentation_flags & .PREFIXED_OPEN {
-            level = scope.indentation_level_prefixed;
+        level := block.indentation_level;
+        if block.indentation_flags & .HANGING {
+            level = block.indentation_level_hanging;
+        } else if block.indentation_flags & .PREFIXED_OPEN {
+            level = block.indentation_level_prefixed;
         }
         sanity_assert(level >= 0);
 
         return level;
     }
 
-    // The Y range check is start-exclusive by design: the opening paren belongs to its parent scope.
-    scope := find_scope_for_location(document, { 0, y }, y0_inclusive = false);
-    if !scope {
+    // The Y range check is start-exclusive by design: the opening paren belongs to its parent block.
+    block := find_block_for_location(document, { 0, y }, y0_inclusive = false);
+    if !block {
         return 0;
     }
 
-    level := get_level(scope);
+    level := get_level(block);
 
-    // If this is the line of the scope's closing paren and the scope is not PREFIXED_CLOSE, indent it according
-    // to the parent scope of the topmost scope that shares a line with it.
+    // If this is the line of the block's closing paren and the block is not PREFIXED_CLOSE, indent it according
+    // to the parent block of the topmost block that shares a line with it.
     //
     // Basically, we want to take indentation from the parent of the rightmost closing paren or the leftmost opening paren.
-    // Traverse up as long as the parent scope shares opening or closing line with us.
-    if scope.parent_index >= 0 && scope.loc1.y == y && !(scope.indentation_flags & .PREFIXED_CLOSE) {
-        y0 := scope.loc0.y;
-        y1 := scope.loc1.y;
-        while scope.parent_index >= 0 && (scope.loc0.y == y0 || scope.loc1.y == y1) {
-            scope = *document.scopes[scope.parent_index];
+    // Traverse up as long as the parent block shares opening or closing line with us.
+    if block.parent_index >= 0 && block.loc1.y == y && !(block.indentation_flags & .PREFIXED_CLOSE) {
+        y0 := block.loc0.y;
+        y1 := block.loc1.y;
+        while block.parent_index >= 0 && (block.loc0.y == y0 || block.loc1.y == y1) {
+            block = *document.blocks[block.parent_index];
         }
 
-        level = get_level(scope);
+        level = get_level(block);
     }
 
     return level;
@@ -159,18 +159,18 @@ find_indentation_level_for_line :: (document: Document, y: s64) -> s64 {
 
 #scope_file
 
-contains :: (scope: Scope, loc: Text_Location, x0_inclusive: bool, x1_inclusive: bool, y0_inclusive: bool, y1_inclusive: bool) -> bool {
-    top    := ifx y0_inclusive then loc.y >= scope.loc0.y else loc.y > scope.loc0.y;
-    bottom := ifx y1_inclusive then loc.y <= scope.loc1.y else loc.y < scope.loc1.y;
-    left   := ifx x0_inclusive then loc.x >= scope.loc0.x else loc.x > scope.loc0.x;
-    right  := ifx x1_inclusive then loc.x <= scope.loc1.x else loc.x < scope.loc1.x;
+contains :: (block: Block, loc: Text_Location, x0_inclusive: bool, x1_inclusive: bool, y0_inclusive: bool, y1_inclusive: bool) -> bool {
+    top    := ifx y0_inclusive then loc.y >= block.loc0.y else loc.y > block.loc0.y;
+    bottom := ifx y1_inclusive then loc.y <= block.loc1.y else loc.y < block.loc1.y;
+    left   := ifx x0_inclusive then loc.x >= block.loc0.x else loc.x > block.loc0.x;
+    right  := ifx x1_inclusive then loc.x <= block.loc1.x else loc.x < block.loc1.x;
 
     if top && bottom {
-        if scope.loc0.y == scope.loc1.y {
+        if block.loc0.y == block.loc1.y {
             return left && right;
-        } else if scope.loc0.y == loc.y {
+        } else if block.loc0.y == loc.y {
             return left;
-        } else if scope.loc1.y == loc.y {
+        } else if block.loc1.y == loc.y {
             return right;
         } else {
             return true;
@@ -180,7 +180,7 @@ contains :: (scope: Scope, loc: Text_Location, x0_inclusive: bool, x1_inclusive:
     return false;
 }
 
-// This autobake monstrosity is my piggy attempt to make scope parsing faster.
+// This autobake monstrosity is my piggy attempt to make block parsing faster.
 // It is exactly the same code as before, but bakes everything it can.
 //
 // In the best case, this allows you to skip entire blocks of code. In the worst case, it still moves
@@ -189,7 +189,7 @@ contains :: (scope: Scope, loc: Text_Location, x0_inclusive: bool, x1_inclusive:
 // The downside is that this code will make a polymorph instantiation for every language.
 // The speed gains are real, however. Just moving the conditions to compile time cause 2.5x speed boost.
 //   -jt, 21 September 2026
-_update_scopes :: (document: *Document, indentation_pairs: [] Paren_Pair,
+_update_blocks :: (document: *Document, indentation_pairs: [] Paren_Pair,
                    $line_comment: string,
                    $block_comment_start: string, $block_comment_end: string, $block_comments_can_nest: bool,
                    $char: string, $single_line_string: string, $multi_line_string: string)
@@ -218,10 +218,10 @@ _update_scopes :: (document: *Document, indentation_pairs: [] Paren_Pair,
     parent_index  := 0;
     sibling_index := -1;
     {
-        scope := array_add(*document.scopes);
-        scope.loc0 = text_buffer_get_start(document.buffer);
-        scope.loc1 = text_buffer_get_end(document.buffer);
-        scope.indentation_level = 0;
+        block := array_add(*document.blocks);
+        block.loc0 = text_buffer_get_start(document.buffer);
+        block.loc1 = text_buffer_get_end(document.buffer);
+        block.indentation_level = 0;
     }
 
     inside_block_comment      := 0;
@@ -343,34 +343,34 @@ _update_scopes :: (document: *Document, indentation_pairs: [] Paren_Pair,
             byte := line_text[byte_index];
             for paren_pair: indentation_pairs {
                 if byte == paren_pair.open {
-                    index := document.scopes.count;
-                    parent := *document.scopes[parent_index];
+                    index := document.blocks.count;
+                    parent := *document.blocks[parent_index];
 
-                    scope: Scope;
-                    scope.loc0.x = char_index;
-                    scope.loc0.y = line_index;
+                    block: Block;
+                    block.loc0.x = char_index;
+                    block.loc0.y = line_index;
 
                     // loc1 is properly set when we find the closing paren, but until then we set it
                     // to the end of the document, so that it forms a non-empty interval that can be
                     // found when someone searches the tree.
-                    scope.loc1 = text_buffer_get_end(document.buffer);
+                    block.loc1 = text_buffer_get_end(document.buffer);
 
-                    scope.open_paren_char = byte;
+                    block.open_paren_char = byte;
                     // close_paren is set when we find the closing paren
 
                     //
-                    // indentation_level is set based on kind of indentation scope this is. We
+                    // indentation_level is set based on kind of indentation block this is. We
                     // detect that here by looking for nonwhitespace character before and after the
                     // opening paren.
                     //
 
-                    scope.indentation_level = scope.loc0.x + INDENTATION_STEP;
+                    block.indentation_level = block.loc0.x + INDENTATION_STEP;
 
                     for 0..byte_index - 1 {
                         // TODO(jt): @Speed We could SIMD this.
                         if !String.is_any(line_text[it], String.DEFAULT_SPACES) {
-                            scope.indentation_flags |= .PREFIXED_OPEN;
-                            scope.indentation_level_prefixed = it + INDENTATION_STEP;
+                            block.indentation_flags |= .PREFIXED_OPEN;
+                            block.indentation_level_prefixed = it + INDENTATION_STEP;
                             break;
                         }
                     }
@@ -440,47 +440,47 @@ _update_scopes :: (document: *Document, indentation_pairs: [] Paren_Pair,
                         }
 
                         if !String.is_any(line_text[it], String.DEFAULT_SPACES) {
-                            // HANGING scopes are indented Casey-style
-                            scope.indentation_flags |= .HANGING;
-                            scope.indentation_level_hanging = scope.loc0.x + min(it, hanging_byte_index) - byte_index;
+                            // HANGING blocks are indented Casey-style
+                            block.indentation_flags |= .HANGING;
+                            block.indentation_level_hanging = block.loc0.x + min(it, hanging_byte_index) - byte_index;
                             break;
                         }
                     }
 
-                    scope.parent_index = parent_index;
+                    block.parent_index = parent_index;
                     if sibling_index == -1 {
                         assert(parent.first_child_index == -1);
                         parent.first_child_index = index;
                     } else {
-                        sibling := *document.scopes[sibling_index];
+                        sibling := *document.blocks[sibling_index];
                         sibling.next_sibling_index = index;
                     }
 
-                    array_add(*document.scopes, scope); // We potentially invalidate pointers here, careful!
+                    array_add(*document.blocks, block); // We potentially invalidate pointers here, careful!
 
                     parent_index = index;
                     sibling_index = -1;
 
                     break;
                 } else if byte == paren_pair.close {
-                    scope_index := parent_index;
-                    scope := *document.scopes[scope_index];
-                    if paren_pair.open == scope.open_paren_char {
-                        scope.loc1.x = char_index;
-                        scope.loc1.y = line_index;
+                    block_index := parent_index;
+                    block := *document.blocks[block_index];
+                    if paren_pair.open == block.open_paren_char {
+                        block.loc1.x = char_index;
+                        block.loc1.y = line_index;
 
-                        scope.close_paren_char = byte;
+                        block.close_paren_char = byte;
 
                         for 0..byte_index - 1 {
                             // TODO(jt): @Speed We could SIMD this.
                             if !String.is_any(line_text[it], String.DEFAULT_SPACES) {
-                                scope.indentation_flags |= .PREFIXED_CLOSE;
+                                block.indentation_flags |= .PREFIXED_CLOSE;
                                 break;
                             }
                         }
 
-                        parent_index  = scope.parent_index;
-                        sibling_index = scope_index;
+                        parent_index  = block.parent_index;
+                        sibling_index = block_index;
                     }
 
                     // Ignoring mismatching closing parens is an alright behavior, but maybe there

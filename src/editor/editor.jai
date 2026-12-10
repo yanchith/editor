@@ -60,7 +60,7 @@ TODO(jt): Roadmap:
 - [X] C-M-p, C-M-n (move line up/down) SWAP_LINE_UP/SWAP_LINE_DOWN
 - [X] M-d, M-<backspace> DELETE_FORWARD_WORD/DELETE_BACKWARD_WORD
 - [X] C-j join-next-line
-- [X] GO_TO_MATCHING_PAREN (forward/backward)? Maybe we want to go to start/end of current scope to be more flexible than Emacs?
+- [X] GO_TO_MATCHING_PAREN (forward/backward)? Maybe we want to go to start/end of current block to be more flexible than Emacs?
 - [X] Sticky cursor (navigate to the end of long line, move up/down to a shorter line, move back to the long line and cursor goes to its original place)
 - [X] Reading tabs
 - [X] Writing tabs
@@ -79,7 +79,7 @@ TODO(jt): Roadmap:
 - [X] Nonblocking reading of process data (compilation, search_project)
 - [X] C-: or double-click (expand region)
 - [X] Triple click to select line. (expand to line)
-- [X] Speed improvements to scope parsing
+- [X] Speed improvements to block parsing
 - [X] Speed improvements to lexing for syntax highlighting
 - [X] C-u C-<space> (cursor undo)
 - [ ] M-q (reflow)
@@ -208,7 +208,7 @@ operator==     :: Math.operator==;
 #load "line_search.jai";
 #load "color.jai";
 #load "theme.jai";
-#load "scope.jai";
+#load "block.jai";
 #load "lexer.jai";
 #load "lang_c.jai";
 #load "lang_csharp.jai";
@@ -504,7 +504,7 @@ Document :: struct {
     cursor_ring: [CURSOR_RING_COUNT] Text_Location;
     cursor_ring_index: s64;
 
-    arena: *Arena; // For scopes, tokens, compilation_args, compilation_errors, backing_file_directory, backing_file_path...
+    arena: *Arena; // For blocks, tokens, compilation_args, compilation_errors, backing_file_directory, backing_file_path...
 
     backing_directory_path: string; // In canonical format (see canonicalize_path).
 
@@ -521,7 +521,7 @@ Document :: struct {
     backing_file_last_synced_size: s64;
     backing_file_last_synced_hash: u64;
 
-    scopes: [..] Scope; // For indentation, parentheses matching, navigation.
+    blocks: [..] Block; // For indentation, parentheses matching, navigation.
     tokens: [..] Token; // For syntax highlighting. Sparse!
 
     // Compilation fields are empty if this is not a .COMPILATION document.
@@ -852,7 +852,7 @@ init :: (editor: *Editor, platform: Platform, renderer: Renderer, input: Input) 
         scratch_document := find_or_add_document(editor, platform, .SCRATCH, working_directory, "");
         text_buffer_insert(*scratch_document.buffer, *scratch_document.cursors_cold, WELCOME, .OMIT);
         text_buffer_move_to(scratch_document.buffer, *scratch_document.cursors_cold, 0, 0, false);
-        update_scopes(scratch_document);
+        update_blocks(scratch_document);
 
         messages_document := find_or_add_document(editor, platform, .MESSAGES, working_directory, "");
         messages_document.flags |= .READONLY_BY_NATURE;
@@ -2477,7 +2477,7 @@ sync_document_with_filesystem :: (editor: *Editor, platform: Platform, input: In
                         text_buffer_insert(*document.buffer, *document.cursors_cold, contents, .FUSE);
                         text_buffer_move_to(document.buffer, *document.cursors_cold, cursor_before_reload, false);
 
-                        update_scopes(document);
+                        update_blocks(document);
                         document_update_tokens(document);
 
                         editor_log(editor, "Updated % from filesystem", String.path_filename(document.backing_file_path));
@@ -2965,7 +2965,7 @@ Document_Action :: enum {
 
     DEBUG_PRINT_BYTE_AT_CURSOR;
     DEBUG_INSERT_BENCHMARK_TEXT;
-    DEBUG_BENCHMARK_SCOPE_PARSER;
+    DEBUG_BENCHMARK_BLOCK_PARSER;
     DEBUG_BENCHMARK_C_LEXER;
 }
 
@@ -3240,7 +3240,7 @@ route_event_to_panel :: (editor: *Editor, event: Input_Event, platform: Platform
                     // We have to update these after every change, because the very next edit could be needing
                     // this. We could start being smarter about this (e.g. by setting a specific dirty flag),
                     // becuase not every subsequent action needs these up to date.  -jt, 22 July 2026.
-                    update_scopes(document);
+                    update_blocks(document);
                 }
             }
         }
@@ -3522,10 +3522,10 @@ execute_document_action :: (editor: *Editor, platform: Platform, input: Input, p
         case .MOVE_TO_NEXT_BLANK_LINE;      cursor_moved |= text_buffer_move_to_next_blank_line(document.buffer, *view.cursors, view.selecting);
 
         case .MOVE_TO_START_OF_SCOPE; {
-            scope := find_scope_for_location(document, view.cursors.c0);
-            if scope {
+            block := find_block_for_location(document, view.cursors.c0);
+            if block {
                 loc0 := view.cursors.c0;
-                if text_buffer_move_to(document.buffer, *view.cursors, scope.loc0, view.selecting) {
+                if text_buffer_move_to(document.buffer, *view.cursors, block.loc0, view.selecting) {
                     push_cursor_location(view, loc0);
                     editor_log(editor, "Mark set");
 
@@ -3534,10 +3534,10 @@ execute_document_action :: (editor: *Editor, platform: Platform, input: Input, p
             }
         }
         case .MOVE_TO_END_OF_SCOPE; {
-            scope := find_scope_for_location(document, view.cursors.c0);
-            if scope {
+            block := find_block_for_location(document, view.cursors.c0);
+            if block {
                 loc0 := view.cursors.c0;
-                if text_buffer_move_to(document.buffer, *view.cursors, scope.loc1, view.selecting) {
+                if text_buffer_move_to(document.buffer, *view.cursors, block.loc1, view.selecting) {
                     push_cursor_location(view, loc0);
                     editor_log(editor, "Mark set");
 
@@ -3804,8 +3804,8 @@ execute_document_action :: (editor: *Editor, platform: Platform, input: Input, p
                     buffer_changed |= text_buffer_insert(*document.buffer, *view.cursors, "\n", .FUSE);
 
                     cursor_moved |= text_buffer_move_y(document.buffer, *view.cursors, -1, false);
-                    if document.scopes.count {
-                        update_scopes(document);
+                    if document.blocks.count {
+                        update_blocks(document);
 
                         level := find_indentation_level_for_line(document, view.cursors.c0.y);
                         buffer_changed |= text_buffer_indent_line(*document.buffer, *view.cursors, level, .FUSE);
@@ -3813,8 +3813,8 @@ execute_document_action :: (editor: *Editor, platform: Platform, input: Input, p
                     cursor_moved |= text_buffer_move_y(document.buffer, *view.cursors, 1, false);
                 }
 
-                if document.scopes.count {
-                    update_scopes(document);
+                if document.blocks.count {
+                    update_blocks(document);
 
                     level := find_indentation_level_for_line(document, view.cursors.c0.y);
                     buffer_changed |= text_buffer_indent_line(*document.buffer, *view.cursors, level, .FUSE);
@@ -3841,7 +3841,7 @@ execute_document_action :: (editor: *Editor, platform: Platform, input: Input, p
         case .INDENT_OR_AUTOCOMPLETE; {
             document.flags |= .MODIFY_ATTEMPT_THIS_FRAME;
             if !(document.flags & .READONLY) {
-                if document.scopes.count {
+                if document.blocks.count {
                     view.selecting = false;
 
                     original_y0 := view.cursors.c0.y;
@@ -3857,8 +3857,8 @@ execute_document_action :: (editor: *Editor, platform: Platform, input: Input, p
 
                         if changed {
                             if it != y1 {
-                                // Scopes will be updated at the bottom of this procedure anyway.
-                                update_scopes(document);
+                                // Blocks will be updated at the bottom of this procedure anyway.
+                                update_blocks(document);
                             }
                             first = false;
                         }
@@ -4076,9 +4076,9 @@ execute_document_action :: (editor: *Editor, platform: Platform, input: Input, p
             }
         }
 
-        case .DEBUG_BENCHMARK_SCOPE_PARSER; {
+        case .DEBUG_BENCHMARK_BLOCK_PARSER; {
             run_debug_benchmark(editor, platform, #code {
-                update_scopes(document);
+                update_blocks(document);
             });
         }
 
@@ -4107,7 +4107,7 @@ execute_document_action :: (editor: *Editor, platform: Platform, input: Input, p
         // We have to update these after every change, because the very next edit could be needing
         // this. We could start being smarter about this (e.g. by setting a specific dirty flag),
         // becuase not every subsequent action needs these up to date.  -jt, 22 July 2026.
-        update_scopes(document);
+        update_blocks(document);
     }
 
     return true, cursor_moved, buffer_changed;
@@ -4372,7 +4372,7 @@ execute_compilation_action :: (editor: *Editor, platform: Platform, input: Input
         // We have to update these after every change, because the very next edit could be needing
         // this. We could start being smarter about this (e.g. by setting a specific dirty flag),
         // becuase not every subsequent action needs these up to date.  -jt, 22 July 2026.
-        update_scopes(document);
+        update_blocks(document);
     }
 
     return true, cursor_moved, buffer_changed;
@@ -5231,16 +5231,16 @@ draw_panel :: (editor: *Editor, input: Input, render_commands: *[..] Render_Comm
                 found := false;
                 highlight_loc: Text_Location;
 
-                scope := find_scope_for_location(document, view.cursors.c0);
-                if scope && scope.parent_index != -1 {
-                    if scope.loc0 == view.cursors.c0 {
+                block := find_block_for_location(document, view.cursors.c0);
+                if block && block.parent_index != -1 {
+                    if block.loc0 == view.cursors.c0 {
                         found = true;
-                        highlight_loc = scope.loc1;
+                        highlight_loc = block.loc1;
                     }
 
-                    if scope.loc1 == view.cursors.c0 {
+                    if block.loc1 == view.cursors.c0 {
                         found = true;
-                        highlight_loc = scope.loc0;
+                        highlight_loc = block.loc0;
                     }
                 }
 
@@ -5826,7 +5826,7 @@ open_file :: (editor: *Editor, platform: Platform, input: Input, file_path: stri
                         text_buffer_insert(*document.buffer, *document.cursors_cold, file_contents, .OMIT);
                         text_buffer_move_to(document.buffer, *document.cursors_cold, 0, 0, false);
 
-                        update_scopes(document);
+                        update_blocks(document);
                         document_update_tokens(document);
 
                         watch_file(editor, platform, input, document.backing_file_path);
@@ -5994,7 +5994,7 @@ reload_document :: (editor: *Editor, platform: Platform, input: Input, view: *Do
                                 editor.theme.cursor_color_hot, editor.theme.cursor_color,
                                 input.time, CURSOR_FLASH_DURATION);
 
-            update_scopes(document);
+            update_blocks(document);
             document_update_tokens(document);
 
             editor_log(editor, "Reloaded file: %", document.backing_file_path);
@@ -6172,7 +6172,7 @@ find_or_add_document :: (editor: *Editor, platform: Platform, kind: Document.Kin
         document.backing_file_path = arena_push_string(document_arena, backing_file_path);
     }
 
-    document.scopes.allocator = arena_allocator(document_arena);
+    document.blocks.allocator = arena_allocator(document_arena);
     document.tokens.allocator = arena_allocator(document_arena);
 
     // If we find that we accidentally pass regular documents where compilation
@@ -6362,11 +6362,11 @@ document_update_tokens :: (document: *Document) {
 
 document_change_lang :: (document: *Document, lang: Document.Lang) {
     array_reset_keeping_memory(*document.tokens);
-    array_reset_keeping_memory(*document.scopes);
+    array_reset_keeping_memory(*document.blocks);
 
     document.lang = lang;
 
-    update_scopes(document);
+    update_blocks(document);
     document_update_tokens(document);
 }
 

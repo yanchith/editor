@@ -335,25 +335,26 @@ is_newline32 :: inline (c: u32) -> bool {
 //
 
 // This is just a wrapper around the regular string iterator, in case you need to refer to it by name.
-string_bytes_iter :: (s: *string, body: Code, flags: For_Flags) #expand {
+string_bytes_iter :: (s: *string, body: Code, flags: For_Flags, iterators: Scope, body_scope: Scope) #expand {
     #assert !(flags & .POINTER) "Iteration by pointer is not supported yet";
 
-    `it: u8;
-    `it_index: s64;
+    it: u8;
+    it_index: s64;
+    #scope_bind(iterators)(it, it_index);
 
     #if flags & .REVERSE {
         for < s_it, s_it_index: s.* {
             it = s_it;
             it_index = s_it_index;
 
-            #insert body;
+            #insert,scope(body_scope) body;
         }
     } else {
         for s_it, s_it_index: s.* {
             it = s_it;
             it_index = s_it_index;
 
-            #insert body;
+            #insert,scope(body_scope) body;
         }
     }
 }
