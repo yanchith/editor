@@ -310,8 +310,16 @@ validate_utf8 :: (s: string) -> bool, length: s64 {
 // Additions to Simple_String.jai
 //
 
+is_upper :: inline (b: u8) -> bool {
+    return b >= #char "A" && b <= #char "Z";
+}
+
+is_lower :: inline (b: u8) -> bool {
+    return b >= #char "a" && b <= #char "z";
+}
+
 is_hex :: inline (b: u8) -> bool {
-    return is_digit(b) || b >= "a" && b <= "f" || b >= "A" && b <= "F";
+    return is_digit(b) || b >= "A" && b <= "F" || b >= "a" && b <= "f";
 }
 
 is_alnum32 :: inline (c: u32) -> bool {

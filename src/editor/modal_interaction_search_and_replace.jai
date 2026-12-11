@@ -1,6 +1,3 @@
-// TODO(jt): Preserve capitalization when replacing - our match text can be all lowercase, which
-// will match all sorts of text, but we want to preserve at least CamelCase, UPPER_CASE, etc.
-
 modal_interaction_search_and_replace_procs: Modal_Interaction_Procs = {
     get_action_text,
     init,
@@ -16,8 +13,11 @@ Search_And_Replace_Userdata :: struct {
 
     state: State;
 
+    smartcase_search: bool;
+    smartcase_replace: bool;
+    
     input_to_search: string;
-    input_to_replace: string;
+    input_to_replace_with: string;
 
     replacing_key_map: Key_Map(Action);
 
@@ -25,9 +25,9 @@ Search_And_Replace_Userdata :: struct {
     replaced_count:  s64;
 
     State :: enum {
-        INPUT_TO_SEARCH   :: 0;
-        INPUT_TO_REPLACE  :: 1;
-        REPLACING         :: 2;
+        INPUT_TO_SEARCH       :: 0;
+        INPUT_TO_REPLACE_WITH :: 1;
+        REPLACING             :: 2;
     }
 
     Action :: enum {
@@ -49,11 +49,11 @@ get_action_text :: (editor: *Editor, platform: Platform, input: Input) -> /* Tem
 
     userdata: *Search_And_Replace_Userdata = mi.userdata;
     if #complete userdata.state == {
-        case .INPUT_TO_SEARCH;   return "Text to replace: ";
-        case .INPUT_TO_REPLACE;  return tprint("Replace '%' with: ", userdata.input_to_search);
-        case .REPLACING;         return tprint("Replacing '%' with '%' (y: replace and next, p: previous, n: next, q: quit)",
-                                               userdata.input_to_search,
-                                               userdata.input_to_replace);
+        case .INPUT_TO_SEARCH;        return "Text to replace: ";
+        case .INPUT_TO_REPLACE_WITH;  return tprint("Replace '%' with: ", userdata.input_to_search);
+        case .REPLACING;              return tprint("Replacing '%' with '%' (y: replace and next, p: previous, n: next, q: quit)",
+                                                    userdata.input_to_search,
+                                                    userdata.input_to_replace_with);
     }
 }
 
@@ -122,8 +122,8 @@ handle_event :: (editor: *Editor, event: Input_Event, platform: Platform, input:
 
     userdata: *Search_And_Replace_Userdata = mi.userdata;
     if #complete userdata.state == {
-        case .INPUT_TO_SEARCH;   return false;
-        case .INPUT_TO_REPLACE;  return false;
+        case .INPUT_TO_SEARCH;        return false;
+        case .INPUT_TO_REPLACE_WITH;  return false;
         case .REPLACING; {
             sanity_assert(panel.highlights.count > 0);
 
@@ -149,7 +149,14 @@ handle_event :: (editor: *Editor, event: Input_Event, platform: Platform, input:
                             // this, nothing like that exists in the editor.
                             view.cursors.c0 = { x0, y };
                             view.cursors.c1 = { x1, y };
-                            text_buffer_insert(*document.buffer, *view.cursors, userdata.input_to_replace, .NONE);
+                            
+                            new_text := userdata.input_to_replace_with;
+                            if userdata.smartcase_replace {
+                                old_text := text_buffer_make_view_for_interval(document.buffer, view.cursors.c0, view.cursors.c1,, temp);
+                                new_text = make_smartcase_replace_text(old_text, userdata.input_to_replace_with,, temp);
+                            }
+                            
+                            text_buffer_insert(*document.buffer, *view.cursors, new_text, .NONE);
                             
                             // Instead of advancing the index we contract the array.
                             array_ordered_remove_by_index(*panel.highlights, panel.highlight_index);
@@ -159,7 +166,7 @@ handle_event :: (editor: *Editor, event: Input_Event, platform: Platform, input:
                             // adjust them based on the lengths of the text we removed and added:
                             //
                             remove_count := count_utf8_chars(userdata.input_to_search);
-                            insert_count := count_utf8_chars(userdata.input_to_replace);
+                            insert_count := count_utf8_chars(userdata.input_to_replace_with);
                             if remove_count != insert_count {
                                 delta := insert_count - remove_count;
                                 
@@ -253,14 +260,20 @@ advance :: (editor: *Editor, platform: Platform, input: Input) {
     userdata: *Search_And_Replace_Userdata = mi.userdata;
     if #complete userdata.state == {
         case .INPUT_TO_SEARCH; {
-            userdata.input_to_search = text_buffer_make_view_for_line(mi.buffer, 0, force_allocate = true,, arena_allocator(mi.arena));
+            input_to_search := text_buffer_make_view_for_line(mi.buffer, 0, force_allocate = true,, arena_allocator(mi.arena));
             text_buffer_delete_all(*mi.buffer, *mi.cursors);
+            
+            userdata.smartcase_search = should_do_smartcase(input_to_search);
+            userdata.input_to_search = input_to_search;
 
-            userdata.state = .INPUT_TO_REPLACE;
+            userdata.state = .INPUT_TO_REPLACE_WITH;
         }
-        case .INPUT_TO_REPLACE; {
-            userdata.input_to_replace = text_buffer_make_view_for_line(mi.buffer, 0, force_allocate = true,, arena_allocator(mi.arena));
+        case .INPUT_TO_REPLACE_WITH; {
+            input_to_replace_with := text_buffer_make_view_for_line(mi.buffer, 0, force_allocate = true,, arena_allocator(mi.arena));
             text_buffer_delete_all(*mi.buffer, *mi.cursors);
+            
+            userdata.smartcase_replace = userdata.smartcase_search && should_do_smartcase(input_to_replace_with);
+            userdata.input_to_replace_with = input_to_replace_with;
 
             document := view.document;
 
@@ -280,7 +293,13 @@ advance :: (editor: *Editor, platform: Platform, input: Input) {
                 // This is number of bytes if we are in binary mode, otherwise number of characters.
                 processed_chars: s64 = 0;
 
-                found_index := find_index_from_left_nocase(line_text, search_text);
+                found_index: s64;
+                if userdata.smartcase_search {
+                    found_index = find_index_from_left_nocase(line_text, search_text);
+                } else {
+                    found_index = String.find_index_from_left(line_text, search_text);
+                }
+
                 while found_index != -1 && line_text.count {
                     x0 := processed_chars + found_index;
                     if !document.buffer.binary_mode {
@@ -307,7 +326,11 @@ advance :: (editor: *Editor, platform: Platform, input: Input) {
                     }
                     advance(*line_text, found_index + search_text.count);
 
-                    found_index = find_index_from_left_nocase(line_text, search_text);
+                    if userdata.smartcase_search {
+                        found_index = find_index_from_left_nocase(line_text, search_text);
+                    } else {
+                        found_index = String.find_index_from_left(line_text, search_text);
+                    }
                 }
             }
 
@@ -353,4 +376,67 @@ cancel :: (editor: *Editor, platform: Platform, input: Input) {
     panel.highlight_index = -1;
 
     close_modal_interaction(editor, platform, input);
+}
+
+should_do_smartcase :: (text: string) -> bool {
+    smartcase := true;
+    // TODO(jt): Do unicode based smartcase detection.
+    for byte: text {
+        if byte >= #char "A" && byte <= #char "Z" {
+            smartcase = false;
+            break;
+        }
+    }
+    
+    return smartcase;
+}
+
+make_smartcase_replace_text :: (original: string, _replace_with: string) -> /* context.allocator */ string {
+    // hello_world -> hello_my_friends
+    // Hello_World -> Hello_My_Friends
+    // HELLO_WORLD -> HELLO_MY_FRIENDS
+    
+    sanity_assert(original.count > 0);
+    if original.count == 0 {
+        return _replace_with;
+    }
+    
+    // Detect style based on first word of the original text:
+    first_word_stop_index := String.find_index_of_any_from_left(original, "\t\r\n -_");
+    if first_word_stop_index == -1 {
+        first_word_stop_index = original.count;
+    }
+
+    first_word := String.trim(String.slice(original, 0, first_word_stop_index));
+    
+    style: enum { LOWER_CASE; UPPER_CASE; ADA_CASE; } = .LOWER_CASE;
+    if first_word.count {
+        // TODO(jt): Do unicode version of is_upper.
+        if is_upper(first_word[0]) {
+            style = .UPPER_CASE;
+        }
+        
+        for slice(first_word, 1) {
+            if style == .UPPER_CASE && !is_upper(it) {
+                style = .ADA_CASE;
+            }
+        }
+    }
+    
+    replace_with := copy_string(_replace_with); // context.allocator
+    is_inside_word := false;
+    for * replace_with {
+        was_inside_word := is_inside_word;
+        is_inside_word = is_alpha(it.*) || is_digit(it.*);
+        
+        if is_inside_word {
+            if style == {
+                case .LOWER_CASE;  it.* = to_lower(it.*);
+                case .UPPER_CASE;  it.* = to_upper(it.*);
+                case .ADA_CASE;    if !was_inside_word then it.* = to_upper(it.*);
+            }
+        }
+    }
+
+    return replace_with;
 }

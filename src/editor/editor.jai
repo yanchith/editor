@@ -87,7 +87,7 @@ TODO(jt): Roadmap:
 - [ ] q to hide *messages* (but we don't have a special event routing for messages and we'd like to not create one)
 - [X] C-x s save_all_documents
 - [ ] align: aligns selection on first occurence of string
-- [ ] SEARCH_AND_REPLACE should preserve capitalization (camelCase, PascalCase, UPPER_CASE, lower_case)
+- [X] SEARCH_AND_REPLACE should preserve capitalization (UPPER_CASE, lower_case, Ada_Case)
 - [X] Compilation links for C# (dotnet build) and TypeScript (tsc): <filepath>(<line>,<col>)
 - [X] Mouse interaction in the mini panel (text selection, item clicking)
 - [X] Mouse interaction in the modal interaction (text selection)

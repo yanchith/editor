@@ -31,6 +31,9 @@ New features:
 - Compile commands and project search now communicate with the external process asynchronously, not blocking the main editor process.
 - Item search in the mini panel now highlights all matched parts of the string. The search command specificically doesn't yet highlight
   all matches in the panel itself, but that change is coming.
+- Similar to what Emacs does, the search_and_replace command now attempts to preserve capitalization when replacing
+  all lowercase matches. E.g. when replacing 'hello world' to 'hello my friends', 'Hello World' gets matched and replaced to
+  'Hello My Friends', and 'HELLO WORLD' to 'HELLO MY FRIENDS'.
 
 Speed improvements:
 
