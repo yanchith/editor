@@ -82,7 +82,7 @@ TODO(jt): Roadmap:
 - [X] Speed improvements to lexing for syntax highlighting
 - [X] C-u C-<space> (cursor undo)
 - [ ] M-q (reflow)
-- [ ] M-u, M-l (upcase/downcase word and move cursor)
+- [X] M-u, M-l (upcase/downcase word and move cursor)
 - [X] q to hide *compilation* or directory lister
 - [ ] q to hide *messages* (but we don't have a special event routing for messages and we'd like to not create one)
 - [X] C-x s save_all_documents
@@ -2936,6 +2936,9 @@ Document_Action :: enum {
 
     INSERT_LINE_BEFORE;
     INSERT_LINE_AFTER;
+    
+    UPCASE_FORWARD_WORD;
+    DOWNCASE_FORWARD_WORD;
 
     INDENT_OR_AUTOCOMPLETE;
 
@@ -3835,7 +3838,38 @@ execute_document_action :: (editor: *Editor, platform: Platform, input: Input, p
                 cursor_moved   |= text_buffer_move_to_end_of_line(document.buffer, *view.cursors, false);
             }
         }
+        
+        case .UPCASE_FORWARD_WORD; {
+            document.flags |= .MODIFY_ATTEMPT_THIS_FRAME;
+            if !(document.flags & .READONLY) {
+                view.selecting = false;
+                text_cursors_join(*view.cursors);
 
+                text_buffer_move_forward_within(document.buffer, *view.cursors, true, is_alnum32);
+                text := text_buffer_make_view_for_interval(document.buffer, view.cursors.c0, view.cursors.c1, force_allocate = true,, temp);
+                for * text {
+                    it.* = to_upper(it.*);
+                }
+                
+                text_buffer_insert(*document.buffer, *view.cursors, text);
+            }
+        }
+        case .DOWNCASE_FORWARD_WORD; {
+            document.flags |= .MODIFY_ATTEMPT_THIS_FRAME;
+            if !(document.flags & .READONLY) {
+                view.selecting = false;
+                text_cursors_join(*view.cursors);
+                
+                text_buffer_move_forward_within(document.buffer, *view.cursors, true, is_alnum32);
+                text := text_buffer_make_view_for_interval(document.buffer, view.cursors.c0, view.cursors.c1, force_allocate = true,, temp);
+                for * text {
+                    it.* = to_lower(it.*);
+                }
+                
+                text_buffer_insert(*document.buffer, *view.cursors, text);
+            }
+        }
+        
         // TODO(jt): Preserve tabness in tab-only documents.
         case .INDENT_OR_AUTOCOMPLETE; {
             document.flags |= .MODIFY_ATTEMPT_THIS_FRAME;

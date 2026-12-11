@@ -34,6 +34,7 @@ New features:
 - Similar to what Emacs does, the search_and_replace command now attempts to preserve capitalization when replacing
   all lowercase matches. E.g. when replacing 'hello world' to 'hello my friends', 'Hello World' gets matched and replaced to
   'Hello My Friends', and 'HELLO WORLD' to 'HELLO MY FRIENDS'.
+- The upcase_forward_word and downcase_forward_word commands are now available. They are equivalent of upcase_word/downcase_word from Emacs.
 
 Speed improvements:
 
