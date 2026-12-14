@@ -42,6 +42,8 @@ Linux support coming soon.
 
 This is an early alpha. Bugs and occasional crashes may happen. Save often.
 
+I work mostly with files indented by spaces and line-terminated by LF. Support for tabs and CRLF may be spotty.
+
 **Language support**
 
 Only C/C++, Jai, GLSL, Rust and C#, are supported right now. I plan to add more languages as I need them.
@@ -49,7 +51,7 @@ If you want to add support for a language for yourself, look at the existing `la
 
 **Performance**
 
-The parser for indentation and lexers for syntax highlighting need to get faster.
+The parser for indentation and lexers for syntax highlighting need to get faster or incremental.
 The editor turns them off for files above 10 megabytes.
 
 **Config**
@@ -59,8 +61,7 @@ be modifiable through config, for instance animation speeds, sizes and layouts, 
 
 **Misc**
 
-The search_in_project command requires Ripgrep to be installed on your system.
-Long-term, project search will not rely on external tools.
+The search_in_project command requires Ripgrep to be installed on your system. Long-term, project search will not rely on external tools.
 
 ## Contributing
 

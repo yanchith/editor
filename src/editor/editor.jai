@@ -103,12 +103,14 @@ TODO(jt): Roadmap:
 
 - [ ] Linux build
 - [ ] Load System fonts
+- [ ] Incremental syntax highlighting
+- [ ] Incremental block parsing for indentation
+- [ ] Writing CRLF and CRLF navigation (cursor movement, line index and rendering should treat CRLF as a whole). Consider supporting mixed line endings.
 - [ ] Multiple Cursors
 - [ ] Line wrapping
 - [ ] Emacs-like kill ring
 - [ ] Rectangle selection, kill/yank, insert
 - [ ] Regexp search/replace
-- [ ] Writing CRLF and CRLF navigation (cursor movement should treat CRLF as a whole). Consider supporting mixed line endings.
 - [ ] Fix message translation. Handle arbitrary keyboard layouts (like bepo), AltGr, correctly translate as though alt/shift were not pressed, etc.
 - [ ] Language: HLSL
 - [ ] Language: Slang
