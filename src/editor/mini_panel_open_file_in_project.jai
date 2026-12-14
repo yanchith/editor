@@ -121,7 +121,7 @@ delete_backward :: (editor: *Editor, platform: Platform, input: Input) -> buffer
 
     gb := mp.buffer.gb;
     if gb.count {
-        text_buffer_delete_backward(*mp.buffer, *mp.cursors);
+        text_buffer_delete_backward(*mp.buffer, *mp.cursors, 1);
         return true;
     }
 

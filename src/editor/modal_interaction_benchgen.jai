@@ -33,7 +33,7 @@ benchgen_text :: (view: *Document_View, approx_size_in_bytes: s64) {
 
 #scope_file
 
-get_action_text :: (editor: *Editor, platform: Platform, input: Input) -> /* static */ string {
+get_action_text :: (editor: *Editor, platform: Platform, input: Input) -> /* Static */ string {
     return "Insert benchmark text of size: ";
 }
 

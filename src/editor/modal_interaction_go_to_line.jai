@@ -8,7 +8,7 @@ modal_interaction_go_to_line_procs: Modal_Interaction_Procs = {
 
 #scope_file
 
-get_action_text :: (editor: *Editor, platform: Platform, input: Input) -> /* static */ string {
+get_action_text :: (editor: *Editor, platform: Platform, input: Input) -> /* Static */ string {
     return "Go to line: ";
 }
 

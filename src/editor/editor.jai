@@ -86,7 +86,7 @@ TODO(jt): Roadmap:
 - [X] q to hide *compilation* or directory lister
 - [ ] q to hide *messages* (but we don't have a special event routing for messages and we'd like to not create one)
 - [X] C-x s save_all_documents
-- [ ] align: aligns selection on first occurence of string
+- [X] align: aligns selection on first occurence of string
 - [X] SEARCH_AND_REPLACE should preserve capitalization (UPPER_CASE, lower_case, Ada_Case)
 - [X] Compilation links for C# (dotnet build) and TypeScript (tsc): <filepath>(<line>,<col>)
 - [X] Mouse interaction in the mini panel (text selection, item clicking)
@@ -223,6 +223,7 @@ operator==     :: Math.operator==;
 #load "mini_panel_show_commands.jai";
 #load "modal_interaction_search_and_replace.jai";
 #load "modal_interaction_go_to_line.jai";
+#load "modal_interaction_align.jai";
 #load "modal_interaction_make_directory.jai";
 #load "modal_interaction_rename_or_copy_file.jai";
 #load "modal_interaction_compile.jai";
@@ -2744,7 +2745,7 @@ route_event_to_modal_interaction :: (editor: *Editor, event: Input_Event, platfo
             buffer_changed |= deleted.count > 0;
         }
         case .DELETE_BACKWARD; {
-            deleted := text_buffer_delete_backward(*mi.buffer, *mi.cursors);
+            deleted := text_buffer_delete_backward(*mi.buffer, *mi.cursors, 1);
             cursor_moved   |= deleted.count > 0;
             buffer_changed |= deleted.count > 0;
         }
@@ -2943,6 +2944,8 @@ Document_Action :: enum {
     INDENT_OR_AUTOCOMPLETE;
 
     TOGGLE_COMMENT;
+    
+    ALIGN;
 
     PUSH_CURSOR_LOCATION;
     POP_CURSOR_LOCATION;
@@ -3613,7 +3616,7 @@ execute_document_action :: (editor: *Editor, platform: Platform, input: Input, p
                     cursors: Text_Cursors;
                     cursors.c0 = text_buffer_get_end(document.buffer);
                     cursors.c1 = text_buffer_get_end(document.buffer);
-                    deleted := text_buffer_delete_backward(*document.buffer, *cursors, .FUSE);
+                    deleted := text_buffer_delete_backward(*document.buffer, *cursors, 1, .FUSE);
                     sanity_assert(deleted == "\n");
                 }
 
@@ -3657,7 +3660,7 @@ execute_document_action :: (editor: *Editor, platform: Platform, input: Input, p
                     cursors: Text_Cursors;
                     cursors.c0 = text_buffer_get_end(document.buffer);
                     cursors.c1 = text_buffer_get_end(document.buffer);
-                    deleted := text_buffer_delete_backward(*document.buffer, *cursors, .FUSE);
+                    deleted := text_buffer_delete_backward(*document.buffer, *cursors, 1, .FUSE);
                     sanity_assert(deleted == "\n");
                 }
 
@@ -3708,7 +3711,7 @@ execute_document_action :: (editor: *Editor, platform: Platform, input: Input, p
                         opens, closes, paired_char := is_part_of_surround_pair(document, prev_byte);
                         if opens && paired_char == curr_byte {
                             deleted_forward  := text_buffer_delete_forward(*document.buffer, *view.cursors, 1, .NONE);
-                            deleted_backward := text_buffer_delete_backward(*document.buffer, *view.cursors, .FUSE);
+                            deleted_backward := text_buffer_delete_backward(*document.buffer, *view.cursors, 1, .FUSE);
                             buffer_changed |= deleted_forward.count > 0;
                             buffer_changed |= deleted_backward.count > 0;
 
@@ -3720,7 +3723,7 @@ execute_document_action :: (editor: *Editor, platform: Platform, input: Input, p
                 if !handled {
                     view.selecting = false;
 
-                    deleted := text_buffer_delete_backward(*document.buffer, *view.cursors, .CAN_AUTOFUSE);
+                    deleted := text_buffer_delete_backward(*document.buffer, *view.cursors, 1, .CAN_AUTOFUSE);
                     buffer_changed |= deleted.count > 0;
 
                     document.time_of_last_simple_edit = input.time;
@@ -4009,6 +4012,8 @@ execute_document_action :: (editor: *Editor, platform: Platform, input: Input, p
                 // TODO(jt): Add multiline block comments.
             }
         }
+        
+        case .ALIGN;  open_modal_interaction(editor, platform, input, modal_interaction_align_procs);
 
         case .PUSH_CURSOR_LOCATION;  push_cursor_location(view); editor_log(editor, "Mark set");
         case .POP_CURSOR_LOCATION;   pop_cursor_location(view);

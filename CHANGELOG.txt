@@ -35,6 +35,30 @@ New features:
   all lowercase matches. E.g. when replacing 'hello world' to 'hello my friends', 'Hello World' gets matched and replaced to
   'Hello My Friends', and 'HELLO WORLD' to 'HELLO MY FRIENDS'.
 - The upcase_forward_word and downcase_forward_word commands are now available. They are equivalent of upcase_word/downcase_word from Emacs.
+- The align command now exists. It horizontally aligns text in the selected region based on your input. For example, if we select the region
+  between FIRE and EARTH and align by '::':
+
+```
+Element :: enum {
+    UNINITIALIZED :: 0;
+    
+    FIRE :: 1;
+    WATER :: 2;
+    AIR :: 3;
+    EARTH :: 4;
+}
+```
+... the region will become...
+```
+Element :: enum {
+    UNINITIALIZED :: 0;
+    
+    FIRE  :: 1;
+    WATER :: 2;
+    AIR   :: 3;
+    EARTH :: 4;
+}
+```
 
 Speed improvements:
 

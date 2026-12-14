@@ -196,7 +196,7 @@ delete_backward :: (editor: *Editor, platform: Platform, input: Input) -> buffer
             text_buffer_delete_all(*mp.buffer, *mp.cursors);
             text_buffer_insert(*mp.buffer, *mp.cursors, dir_path);
         } else {
-            text_buffer_delete_backward(*mp.buffer, *mp.cursors);
+            text_buffer_delete_backward(*mp.buffer, *mp.cursors, 1);
         }
 
         return true;

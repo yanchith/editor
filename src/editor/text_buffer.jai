@@ -132,7 +132,7 @@ Edit :: struct {
     flags: Flags;
 
     text: string;
-    text_mark: Arena_Mark = { -1 }; // Marks the restore point after the text of this edit has been inserted.
+    text_mark := Arena_Mark.{ -1 }; // Marks the restore point after the text of this edit has been inserted.
 
     // Nonzero, if this is INSERT_MEMSET, in which case use this and ignore text and text_mark.
     memset_value: u8;
@@ -254,20 +254,97 @@ text_buffer_reset :: (buffer: *Text_Buffer) {
 
 text_buffer_append :: (buffer: *Text_Buffer, text: string) {
     assert(buffer.edits.count == 0, "Can only append to buffers without recorded changes");
-    
+
     end      := text_buffer_get_end(buffer);
     gb_index := text_buffer_get_gap_buffer_index_for_location(buffer, end);
-    
+
     gap_buffer_move_gap_to(*buffer.gb, gb_index);
     gap_buffer_insert(*buffer.gb, text);
-    
+
     // TODO(jt): @Cleanup @Hack We are making fake cursors here, because the update needs it. Maybe we should rethink that?
     cursors := Text_Cursors.{ end, end, end.x };
     update_index_for_insert(buffer, *cursors, text);
-    
+
     // Nothing to invalidate, because we are appending where the chunks don't exist yet.
-    
+
     assert_valid_buffer(buffer);
+}
+
+text_buffer_insert_ascii :: (buffer: *Text_Buffer, cursors: *Text_Cursors, ascii: u8, count: s64, undo_modifier := Undo_Modifier.NONE) -> changed: bool {
+    ProfileZone("text_buffer_insert_ascii");
+
+    assert_valid(buffer, cursors);
+
+    if undo_modifier == .OMIT {
+        assert(buffer.edits.count == 0, "Omitting edits from history is only allowed before any edits are recorded.");
+    }
+
+    insert_caused_delete_selection := false;
+
+    if cursors.c0 != cursors.c1 {
+        text_buffer_delete_selection(buffer, cursors, undo_modifier);
+        assert(cursors.c0 == cursors.c1);
+
+        insert_caused_delete_selection = true;
+
+        // Fallthrough!
+    }
+
+    if count == 0 {
+        return insert_caused_delete_selection;
+    }
+
+    line_to_invalidate := cursors.c0.y;
+
+    gb_index := text_buffer_get_gap_buffer_index_for_location(buffer, cursors.c0);
+    gap_buffer_move_gap_to(*buffer.gb, gb_index);
+    gap_buffer_insert(*buffer.gb, ascii, count);
+
+    edit: *Edit;
+    if undo_modifier != .OMIT {
+        discard_unapplied_edits(buffer);
+
+        edit = array_add(*buffer.edits);
+        edit.type = .INSERT_FORWARD_MEMSET;
+        edit.memset_value = ascii;
+        edit.memset_count = count;
+        edit.gb_index_before = gb_index;
+        edit.gb_index_after = gb_index + count; sanity_assert(edit.gb_index_after == buffer.gb.gap_index);
+        // The after cursors are set, well after.
+        edit.cursor0_for_edit_before = cursors.c0;
+        edit.cursor0_for_display_before = cursors.c0;
+        edit.cursor1_for_display_before = cursors.c1;
+
+        if insert_caused_delete_selection {
+            // insert_caused_delete_selection *should* always mean the there is already something in
+            // the undo buffer, hence the assert.
+            assert(buffer.edits.count > 1);
+            maybe_fuse_last_edits(buffer.edits);
+        } else if undo_modifier == .FUSE {
+            maybe_fuse_last_edits(buffer.edits);
+        } else if undo_modifier == .CAN_AUTOFUSE {
+            maybe_fuse_last_edits(buffer.edits, is_autofuse = true);
+        }
+
+        buffer.applied_edit_count = buffer.edits.count;
+    }
+
+    update_index_for_insert(buffer, cursors, ascii, count);
+
+    if undo_modifier != .OMIT {
+        edit.cursor0_for_edit_after = cursors.c0;
+        edit.cursor0_for_display_after = cursors.c0;
+        edit.cursor1_for_display_after = cursors.c0;
+    }
+
+    text_cursors_join(cursors);
+    text_cursors_horizontal_move_was_explicit(cursors);
+
+    invalidate_chunk_for_line(buffer, line_to_invalidate);
+
+    assert_valid(buffer, cursors);
+
+    return true;
 }
 
 text_buffer_insert_char :: (buffer: *Text_Buffer, cursors: *Text_Cursors, char: u32, undo_modifier := Undo_Modifier.NONE) -> changed: bool {
@@ -283,9 +360,6 @@ text_buffer_insert :: (buffer: *Text_Buffer, cursors: *Text_Cursors, bytes: [] u
     /*inline?*/ return text_buffer_insert(buffer, cursors, cast(string, bytes), undo_modifier);
 }
 
-// TODO(jt): Add binary_switch_strategy, which can customize the behavior of inserts causing the
-// switch to binary. For instance, the mini panel buffer doesn't ever want to switch, so we would
-// supply .REVERT, etc.
 text_buffer_insert :: (buffer: *Text_Buffer, cursors: *Text_Cursors, text: string, undo_modifier := Undo_Modifier.NONE) -> changed: bool {
     ProfileZone("text_buffer_insert");
 
@@ -309,7 +383,7 @@ text_buffer_insert :: (buffer: *Text_Buffer, cursors: *Text_Cursors, text: strin
     // Early exit is below delete_selection, so that the selection is always deleted, even if we have nothing to insert.
     // Example uses are search&replace with empty string (or pasting an empty clipboard?).
     if text.count == 0 {
-        return false;
+        return insert_caused_delete_selection;
     }
 
     line_to_invalidate := cursors.c0.y;
@@ -554,8 +628,7 @@ text_buffer_delete_forward :: (buffer: *Text_Buffer, cursors: *Text_Cursors, cha
     return deleted;
 }
 
-// TODO(jt): @Cleanup Take a second parameter to specify the count to delete and do delete in batch.
-text_buffer_delete_backward :: (buffer: *Text_Buffer, cursors: *Text_Cursors, undo_modifier := Undo_Modifier.NONE) -> /* Pointing to the internal gap buffer */ string {
+text_buffer_delete_backward :: (buffer: *Text_Buffer, cursors: *Text_Cursors, char_count: s64, undo_modifier := Undo_Modifier.NONE) -> /* Pointing to the internal gap buffer */ string {
     ProfileZone("text_buffer_delete_backward");
 
     assert_valid(buffer, cursors);
@@ -571,105 +644,91 @@ text_buffer_delete_backward :: (buffer: *Text_Buffer, cursors: *Text_Cursors, un
         return deleted;
     }
 
+    if char_count <= 0 {
+        return "";
+    }
+
     gb_index := text_buffer_get_gap_buffer_index_for_location(buffer, cursors.c0);
     gap_buffer_move_gap_to(*buffer.gb, gb_index);
 
-    bytes := gap_buffer_get_bytes_before_gap(buffer.gb);
-    if bytes.count == 0 {
+    text := cast(string, gap_buffer_get_bytes_before_gap(buffer.gb));
+    if text.count == 0 {
         return "";
     }
 
     line_to_invalidate := max(cursors.c0.y - 1, 0);
 
-    deleted: string;
-    if bytes[bytes.count - 1] == "\n" {
-        assert(cursors.c0.x == 0);
-        assert(cursors.c0.y > 0);
+    old_cursor := cursors.c0;
 
-        new_cursor_x := buffer.line_chars[cursors.c0.y - 1] - 1;
+    deleted_byte_count := 0;
+    while char_count && text.count {
+        if text[text.count - 1] == "\n" {
+            assert(cursors.c0.x == 0);
+            assert(cursors.c0.y > 0);
 
-        buffer.line_chars[cursors.c0.y - 1] -= 1;
-        buffer.line_bytes[cursors.c0.y - 1] -= 1;
+            new_cursor_x := buffer.line_chars[cursors.c0.y - 1] - 1;
 
-        buffer.line_chars[cursors.c0.y - 1] += buffer.line_chars[cursors.c0.y];
-        buffer.line_bytes[cursors.c0.y - 1] += buffer.line_bytes[cursors.c0.y];
+            buffer.line_chars[cursors.c0.y - 1] -= 1;
+            buffer.line_bytes[cursors.c0.y - 1] -= 1;
 
-        // TODO(jt): @Speed If this becomes a speed problem (after we can delete multiple characters), try doing remove_lines, like update_index_for_delete_forward does.
-        remove_line(buffer, cursors.c0.y);
+            buffer.line_chars[cursors.c0.y - 1] += buffer.line_chars[cursors.c0.y];
+            buffer.line_bytes[cursors.c0.y - 1] += buffer.line_bytes[cursors.c0.y];
 
-        old_cursor := cursors.c0;
+            // TODO(jt): @Speed If this becomes a speed problem (after we can delete multiple characters), try doing remove_lines, like update_index_for_delete_forward does.
+            remove_line(buffer, cursors.c0.y);
 
-        cursors.c0.x = new_cursor_x;
-        cursors.c0.y -= 1;
+            cursors.c0.x = new_cursor_x;
+            cursors.c0.y -= 1;
 
-        deleted = cast(string, gap_buffer_delete_backward(*buffer.gb, 1));
+            text.count -= 1;
+            assert(text.count >= 0);
 
-        if undo_modifier != .OMIT {
-            discard_unapplied_edits(buffer);
-
-            edit := array_add(*buffer.edits);
-            edit.type = .DELETE_BACKWARD;
-            edit.text = arena_push_string(buffer.edit_text_arena, deleted);
-            edit.text_mark = arena_get_mark(buffer.edit_text_arena);
-            edit.gb_index_before = gb_index;
-            edit.gb_index_after = gb_index - deleted.count; sanity_assert(edit.gb_index_after == buffer.gb.gap_index);
-            edit.cursor0_for_edit_before = old_cursor;
-            edit.cursor0_for_edit_after = cursors.c0;
-            edit.cursor0_for_display_before = old_cursor;
-            edit.cursor0_for_display_after = cursors.c0;
-            edit.cursor1_for_display_before = old_cursor;
-            edit.cursor1_for_display_after = cursors.c0;
-
-            if undo_modifier == .FUSE {
-                maybe_fuse_last_edits(buffer.edits);
-            } else if undo_modifier == .CAN_AUTOFUSE {
-                maybe_fuse_last_edits(buffer.edits, is_autofuse = true);
+            char_count         -= 1;
+            deleted_byte_count += 1;
+        } else {
+            codepoint_advance: s64 = 1;
+            if !buffer.binary_mode {
+                _, codepoint_advance = find_previous_utf8_char_boundary(text, text.count);
             }
 
-            buffer.applied_edit_count = buffer.edits.count;
-        }
-    } else {
-        codepoint_advance: s64 = 1;
-        if !buffer.binary_mode {
-            _, codepoint_advance = find_previous_utf8_char_boundary(bytes, bytes.count);
-        }
-
-        if codepoint_advance {
             buffer.line_chars[cursors.c0.y] -= 1;
             buffer.line_bytes[cursors.c0.y] -= codepoint_advance;
 
-            old_cursor := cursors.c0;
-
             cursors.c0.x -= 1;
 
-            deleted = cast(string, gap_buffer_delete_backward(*buffer.gb, codepoint_advance));
-            assert(codepoint_advance == deleted.count);
+            text.count -= codepoint_advance;
+            assert(text.count >= 0);
 
-            if undo_modifier != .OMIT {
-                discard_unapplied_edits(buffer);
-
-                edit := array_add(*buffer.edits);
-                edit.type = .DELETE_BACKWARD;
-                edit.text = arena_push_string(buffer.edit_text_arena, deleted);
-                edit.text_mark = arena_get_mark(buffer.edit_text_arena);
-                edit.gb_index_before = gb_index;
-                edit.gb_index_after = gb_index - deleted.count; sanity_assert(edit.gb_index_after == buffer.gb.gap_index);
-                edit.cursor0_for_edit_before = old_cursor;
-                edit.cursor0_for_edit_after = cursors.c0;
-                edit.cursor0_for_display_before = old_cursor;
-                edit.cursor0_for_display_after = cursors.c0;
-                edit.cursor1_for_display_before = old_cursor;
-                edit.cursor1_for_display_after = cursors.c0;
-
-                if undo_modifier == .FUSE {
-                    maybe_fuse_last_edits(buffer.edits);
-                } else if undo_modifier == .CAN_AUTOFUSE {
-                    maybe_fuse_last_edits(buffer.edits, is_autofuse = true);
-                }
-
-                buffer.applied_edit_count = buffer.edits.count;
-            }
+            char_count         -= 1;
+            deleted_byte_count += codepoint_advance;
         }
+    }
+
+    deleted := cast(string, gap_buffer_delete_backward(*buffer.gb, deleted_byte_count));
+
+    if undo_modifier != .OMIT {
+        discard_unapplied_edits(buffer);
+
+        edit := array_add(*buffer.edits);
+        edit.type = .DELETE_BACKWARD;
+        edit.text = arena_push_string(buffer.edit_text_arena, deleted);
+        edit.text_mark = arena_get_mark(buffer.edit_text_arena);
+        edit.gb_index_before = gb_index;
+        edit.gb_index_after = gb_index - deleted.count; sanity_assert(edit.gb_index_after == buffer.gb.gap_index);
+        edit.cursor0_for_edit_before = old_cursor;
+        edit.cursor0_for_edit_after = cursors.c0;
+        edit.cursor0_for_display_before = old_cursor;
+        edit.cursor0_for_display_after = cursors.c0;
+        edit.cursor1_for_display_before = old_cursor;
+        edit.cursor1_for_display_after = cursors.c0;
+
+        if undo_modifier == .FUSE {
+            maybe_fuse_last_edits(buffer.edits);
+        } else if undo_modifier == .CAN_AUTOFUSE {
+            maybe_fuse_last_edits(buffer.edits, is_autofuse = true);
+        }
+
+        buffer.applied_edit_count = buffer.edits.count;
     }
 
     text_cursors_join(cursors);
@@ -1516,7 +1575,7 @@ text_buffer_move_to :: (buffer: Text_Buffer, cursors: *Text_Cursors, loc: Text_L
     ProfileZone("text_buffer_move_to");
 
     assert_valid(buffer, cursors);
-    
+
     original_cursor := cursors.c0;
 
     y := clamp(loc.y, 0, buffer.line_count - 1);
@@ -1535,7 +1594,7 @@ text_buffer_move_to :: (buffer: Text_Buffer, cursors: *Text_Cursors, loc: Text_L
     text_cursors_horizontal_move_was_explicit(cursors);
 
     assert_valid_cursors(buffer, cursors);
-    
+
     return original_cursor != cursors.c0;
 }
 
@@ -1886,7 +1945,7 @@ text_buffer_expand_selection :: (buffer: Text_Buffer, cursors: *Text_Cursors, sa
     backward := text_buffer_move_backward_within(buffer, cursors, true, is_alnum32, must_start_inside = true);
     swap(*cursors.c0, *cursors.c1);
     forward := text_buffer_move_forward_within(buffer, cursors, true, is_alnum32, must_start_inside = true);
-    
+
     matchers: [] (c: u32) -> bool;
     if same_line {
         matchers = [
@@ -1902,7 +1961,7 @@ text_buffer_expand_selection :: (buffer: Text_Buffer, cursors: *Text_Cursors, sa
             is_newline32,
         ];
     }
-    
+
     for matchers {
         if backward || forward {
             break;
@@ -2279,12 +2338,48 @@ discard_unapplied_edits :: (buffer: *Text_Buffer) {
     }
 }
 
+// c1 must be handled at the caller level, with the exception that this sets it when switching to binary mode.
 update_index_for_insert :: (buffer: *Text_Buffer, cursors: *Text_Cursors, value: u8, count: s64) {
-    // TODO(jt): @Cleanup @Hack @Speed We can do much better than calling the generic thing.
-    text := alloc_string(count,, temp);
-    memset(text.data, value, count);
+    ProfileZone("update_index_for_insert (memset)");
 
-    update_index_for_insert(buffer, cursors, text);
+    if count == 0 {
+        return;
+    }
+
+    if value <= 127 {
+        if value == "\n" {
+            line_start := text_buffer_get_start_of_line(buffer, cursors.c0.y);
+
+            byte_count_before_cursor := text_buffer_get_byte_count_for_interval(buffer, line_start, cursors.c0);
+            char_count_before_cursor := cursors.c0.x;
+
+            byte_count_after_cursor  := buffer.line_bytes[cursors.c0.y] - byte_count_before_cursor;
+            char_count_after_cursor  := buffer.line_chars[cursors.c0.y] - char_count_before_cursor;
+
+            buffer.line_bytes[cursors.c0.y] += 1 - byte_count_after_cursor;
+            buffer.line_chars[cursors.c0.y] += 1 - char_count_after_cursor;
+
+            cursors.c0.y += 1;
+            cursors.c0.x = 0;
+
+            for 0..count - 2 {
+                insert_line(buffer, cursors.c0.y + 1, 1, 1);
+                cursors.c0.y += 1;
+            }
+
+            insert_line(buffer, cursors.c0.y + 1, byte_count_after_cursor, char_count_after_cursor);
+        } else {
+            buffer.line_bytes[cursors.c0.y] += count;
+            buffer.line_chars[cursors.c0.y] += count;
+
+            cursors.c0.x += count;
+        }
+    } else {
+        // If the value is not ascii, it can be a a start of a UTF8 sequence, but the UTF8 encoding makes it
+        // impossible for two identical bytes to follow each other, unless they are ascii. If the count is one,
+        // a valid byte could follow in a later edit, but each edit must leave the buffer in a valid (utf8) state.
+        text_buffer_switch_to_binary_mode(buffer, cursors);
+    }
 }
 
 // c1 must be handled at the caller level, with the exception that this sets it when switching to binary mode.
@@ -2296,21 +2391,21 @@ update_index_for_insert :: (buffer: *Text_Buffer, cursors: *Text_Cursors, _text:
 
     text := _text;
 
-    // While we could compute bytes_on_line_before_cursor by asking our procedure to do that for
+    // While we could compute byte_count_before_cursor by asking our procedure to do that for
     // every line, that procedure has to iterate the lines array, and it would result in quadractic
     // behavior (observable once the file is at about 1MB). Therefore, we ask the procedure to
     // compute it once in the beginning, where we don't know the initial state, and update it
     // ourselves throughout the rest of the insert.
-    bytes_on_line_before_cursor: s64;
+    byte_count_before_cursor: s64;
     {
         line_start := text_buffer_get_start_of_line(buffer, cursors.c0.y);
-        bytes_on_line_before_cursor = text_buffer_get_byte_count_for_interval(buffer, line_start, cursors.c0);
+        byte_count_before_cursor = text_buffer_get_byte_count_for_interval(buffer, line_start, cursors.c0);
     }
 
     if buffer.binary_mode {
         for text {
             if it == "\n" {
-                count_after_cursor := buffer.line_bytes[cursors.c0.y] - bytes_on_line_before_cursor;
+                count_after_cursor := buffer.line_bytes[cursors.c0.y] - byte_count_before_cursor;
 
                 buffer.line_bytes[cursors.c0.y] += 1 - count_after_cursor;
                 buffer.line_chars[cursors.c0.y] += 1 - count_after_cursor;
@@ -2320,7 +2415,7 @@ update_index_for_insert :: (buffer: *Text_Buffer, cursors: *Text_Cursors, _text:
                 cursors.c0.y += 1;
                 cursors.c0.x = 0;
 
-                bytes_on_line_before_cursor = 0;
+                byte_count_before_cursor = 0;
 
                 continue;
             }
@@ -2330,12 +2425,12 @@ update_index_for_insert :: (buffer: *Text_Buffer, cursors: *Text_Cursors, _text:
 
             cursors.c0.x += 1;
 
-            bytes_on_line_before_cursor += 1;
+            byte_count_before_cursor += 1;
         }
     } else {
         while text.count {
             if text[0] == "\n" {
-                byte_count_after_cursor := buffer.line_bytes[cursors.c0.y] - bytes_on_line_before_cursor;
+                byte_count_after_cursor := buffer.line_bytes[cursors.c0.y] - byte_count_before_cursor;
                 char_count_after_cursor := buffer.line_chars[cursors.c0.y] - cursors.c0.x;
 
                 advance(*text);
@@ -2348,7 +2443,7 @@ update_index_for_insert :: (buffer: *Text_Buffer, cursors: *Text_Cursors, _text:
                 cursors.c0.y += 1;
                 cursors.c0.x = 0;
 
-                bytes_on_line_before_cursor = 0;
+                byte_count_before_cursor = 0;
 
                 continue;
             }
@@ -2366,7 +2461,7 @@ update_index_for_insert :: (buffer: *Text_Buffer, cursors: *Text_Cursors, _text:
             buffer.line_chars[cursors.c0.y] += 1;
             cursors.c0.x += 1;
 
-            bytes_on_line_before_cursor += codepoint_advance;
+            byte_count_before_cursor += codepoint_advance;
         }
     }
 }
@@ -2376,7 +2471,7 @@ update_index_for_delete_forward :: (buffer: *Text_Buffer, cursors: *Text_Cursors
     ProfileZone("update_index_for_delete_forward");
 
     text := _text;
-    
+
     // We used to call remove_line() in the place where we now increment remove_line_count, but that's quadratic
     // and took a long time for large deletions (such as when we hot-reload a file because of external change).
     // We now delete in batch at the end, and until then skip over soon-to-be-deleted lines.
@@ -2411,7 +2506,7 @@ update_index_for_delete_forward :: (buffer: *Text_Buffer, cursors: *Text_Cursors
             assert(text.count >= 0);
         }
     }
-    
+
     remove_lines(buffer, remove_line_index, remove_line_count);
 }
 
@@ -2494,12 +2589,12 @@ remove_lines :: (buffer: *Text_Buffer, index: s64, count: s64) {
 
     assert(index >= 0);
     assert(index + count <= buffer.line_count);
-    
+
     for index..buffer.line_count - count - 1 {
         buffer.line_bytes[it] = buffer.line_bytes[it + count];
         buffer.line_chars[it] = buffer.line_chars[it + count];
     }
-    
+
     buffer.line_bytes.count -= count;
     buffer.line_chars.count -= count;
     buffer.line_count       -= count;
