@@ -227,8 +227,6 @@ text_buffer_init :: (buffer: *Text_Buffer, arena: *Arena, edit_text_arena: *Aren
 text_buffer_reset :: (buffer: *Text_Buffer) {
     assert_valid_buffer(buffer);
 
-    buffer.binary_mode = false;
-
     gap_buffer_reset(*buffer.gb);
 
     array_reset(*buffer.line_bytes);
@@ -237,6 +235,8 @@ text_buffer_reset :: (buffer: *Text_Buffer) {
 
     array_reset(*buffer.edits);
     buffer.applied_edit_count = 0;
+
+    buffer.binary_mode = false;
 
     arena_pop_to_mark(buffer.arena, buffer.arena_mark);
     arena_pop_to_mark(buffer.edit_text_arena, buffer.edit_text_arena_mark);

@@ -43,6 +43,10 @@ lang_rust_update_tokens :: (document: *Document) {
     // When I tried lexing on noncontiguous data (a stripped down gap buffer), this brought additional
     // complications, such as branching on each index operator, and complicated reconstruction of strings
     // in lexer_eat_identifier, if those strings crossed the gap.
+    //
+    // UPDATE: We could do also try a chunked approach, where the input is two chunks pulled either
+    // from the backing data or temp (depending on whether the chunk crosses the gap). As we consume the input,
+    // we unstream the chunk behind us and stream in the one ahead.
     contents := gap_buffer_make_view(document.buffer.gb, 0, document.buffer.gb.count,, temp);
 
     lexer: Lexer;

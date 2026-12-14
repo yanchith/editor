@@ -186,8 +186,8 @@ contains :: (block: Block, loc: Text_Location, x0_inclusive: bool, x1_inclusive:
 // In the best case, this allows you to skip entire blocks of code. In the worst case, it still moves
 // some branches to compile-time, putting less stress on the the optimizer, branch predictor, etc.
 //
-// The downside is that this code will make a polymorph instantiation for every language.
-// The speed gains are real, however. Just moving the conditions to compile time cause 2.5x speed boost.
+// The downside is that this code will make a polymorph instantiation for every configuration.
+// The speed increase is measurable. Just moving the conditions to compile time causes 2.5x speed boost.
 //   -jt, 21 September 2026
 _update_blocks :: (document: *Document, indentation_pairs: [] Paren_Pair,
                    $line_comment: string,
