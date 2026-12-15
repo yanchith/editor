@@ -150,14 +150,15 @@ inline_array_find :: (inline_array: Inline_Array($T, $C), item: T, $compare: (T,
     return false, -1;
 }
 
-for_expansion :: (inline_array: *Inline_Array, body: Code, flags: For_Flags) #expand {
+for_expansion :: (inline_array: *Inline_Array, body: Code, flags: For_Flags, iterators: Scope, body_scope: Scope) #expand {
     REVERSE :: cast(bool, flags & .REVERSE);
     POINTER :: cast(bool, flags & .POINTER);
 
     array := inline_array_view(inline_array);
     
-    for <=REVERSE *=POINTER `it, `it_index: array {
-        #insert body;
+    for <=REVERSE *=POINTER it, it_index: array {
+        #scope_bind(iterators)(it, it_index);
+        #insert,scope(body_scope) body;
     }
 }
 
