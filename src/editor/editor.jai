@@ -81,10 +81,8 @@ TODO(jt): Roadmap:
 - [X] Speed improvements to block parsing
 - [X] Speed improvements to lexing for syntax highlighting
 - [X] C-u C-<space> (cursor undo)
-- [ ] M-q (reflow)
 - [X] M-u, M-l (upcase/downcase word and move cursor)
 - [X] q to hide *compilation* or directory lister
-- [ ] q to hide *messages* (but we don't have a special event routing for messages and we'd like to not create one)
 - [X] C-x s save_all_documents
 - [X] align: aligns selection on first occurence of string
 - [X] SEARCH_AND_REPLACE should preserve capitalization (UPPER_CASE, lower_case, Ada_Case)
@@ -112,6 +110,8 @@ TODO(jt): Roadmap:
 - [ ] Rectangle selection, kill/yank, insert
 - [ ] Regexp search/replace
 - [ ] Fix message translation. Handle arbitrary keyboard layouts (like bepo), AltGr, correctly translate as though alt/shift were not pressed, etc.
+- [ ] M-q (reflow)
+- [ ] q to hide *messages* (but we don't have a special event routing for messages and we'd like to not create one)
 - [ ] Language: HLSL
 - [ ] Language: Slang
 - [ ] Language: WGSL
