@@ -10,6 +10,7 @@ TODO(jt): Known serious bugs:
 - Windows: Renderer stutter when we start animating after a period of inactivity.
 - On macOS, we can't list the contents of '/'
 - We can't spawn a process on macOS sometimes:  4676.219236 ERROR Process/posix.jai              Could not receive pipe handles from child: 40 Message too long
+- I managed to create two documents for the same underlying file. I think this happened, because I renamed the file (through the editor) on the filesystem.
 
 TODO(jt): Roadmap:
 
