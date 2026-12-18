@@ -109,11 +109,11 @@ generate_bindings :: (args: [] string) -> bool {
 
     freetype_include := tprint("%/include", FREETYPE_PATH);
 
-    output_name: string;
+    output_filename: string;
     if os_target == {
-        case .WINDOWS;  output_name = "windows.jai";
+        case .WINDOWS;  output_filename = "windows.jai";
         case .MACOS;    #through;
-        case .LINUX;    output_name = "unix.jai";
+        case .LINUX;    output_filename = "unix.jai";
         case;           assert(false);
     }
 
@@ -143,7 +143,7 @@ generate_bindings :: (args: [] string) -> bool {
 
     array_add(*options.generate_enums_from_macros_with_prefixes, "FT_LOAD_TARGET");
 
-    return BG.generate_bindings(options, output_name);
+    return BG.generate_bindings(options, output_filename);
 }
 
 
