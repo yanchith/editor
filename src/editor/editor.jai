@@ -11,6 +11,7 @@ TODO(jt): Known serious bugs:
 - On macOS, we can't list the contents of '/'
 - We can't spawn a process on macOS sometimes:  4676.219236 ERROR Process/posix.jai              Could not receive pipe handles from child: 40 Message too long
 - I managed to create two documents for the same underlying file. I think this happened, because I renamed the file (through the editor) on the filesystem.
+- *compilation* output reordering... if someone log_errors from build.jai, we display this almost at the top of the output stream, but regular consoles know how to sort this. Is there a timestamp of the output of something we can use?
 
 TODO(jt): Roadmap:
 
