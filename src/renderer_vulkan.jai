@@ -314,12 +314,12 @@ Renderer_State :: struct {
     arena:  *Arena;
     window: *void;
 
-    instance_layers:     [..] string;
-    instance_extensions: [..] string;
+    instance_layers:     [] string;
+    instance_extensions: [] string;
     instance:            VkInstance;
     physical_device:     VkPhysicalDevice;
     
-    device_extensions: [..] string;
+    device_extensions: [] string;
     device:            VkDevice;
     queue:             VkQueue;
     allocator:         VmaAllocator;
@@ -330,11 +330,11 @@ Renderer_State :: struct {
     swapchain_images:       [..] VkImage;
     swapchain_image_views:  [..] VkImageView;
     
-    
-    textures: Table(Editor.Texture_ID, Texture); // We currently aren't careful about allocating textures, but there aren't many. :Malloc
-    
+    color_pipeline:         VkPipeline;
     text_pipeline:          VkPipeline;
     text_subpixel_pipeline: VkPipeline;
+
+    textures: Table(Editor.Texture_ID, Texture); // We currently aren't careful about allocating textures, but there aren't many. :Malloc
 }
 
 MAX_VERTICES :: 1 << 20;
