@@ -21,6 +21,7 @@ Texture_Filter :: enum {
 }
 
 Renderer :: struct {
+    // nocheckin should texture uploads be using the current frame's command buffer?
     create_texture_r8unorm: (texture_id: Texture_ID, data: [] u8, width: s32, height: s32, filter: Texture_Filter);
     update_texture_r8unorm: (texture_id: Texture_ID, data: [] u8, update_rect: IRect); // data is width*height*1 of the orignal texture.
     create_texture_rgba8unorm: (texture_id: Texture_ID, data: [] u8, width: s32, height: s32, filter: Texture_Filter);

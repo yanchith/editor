@@ -188,6 +188,7 @@ IRect   :: Editor.IRect;
 // TODO(jt): Simp/OpenGL works everywhere, but Simp is a little too big and OpenGL drivers a little too buggy.
 // Also it would be good if we could control the latency a little. Do our own backends?
 // Vulkan on Windows and Linux, and Metal on macOS? We could even try Aaltonen's NoGraphicsAPI.
+#load "renderer_vulkan.jai";
 #load "renderer_simp.jai";
 #load "logger.jai";
 #load "editor/assert.jai";
@@ -391,7 +392,13 @@ main :: () {
     window := Window.create_window(1600, 1000, "editor");
     platform_state.window = window;
 
-    renderer_init(window);
+    {
+        success := renderer_init(window);
+        if !success {
+            log_error("Failed to init renderer");
+            exit(1);
+        }
+    }
 
     platform: Editor.Platform;
     #if OS == .WINDOWS {

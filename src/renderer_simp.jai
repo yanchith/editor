@@ -1,4 +1,4 @@
-renderer_init :: (window: WT.Window_Type) {
+renderer_init :: (window: WT.Window_Type) -> success: bool {
     Simp.set_render_target(window, .LEFT_HANDED);
 
     // :WindowsVSync
@@ -84,7 +84,7 @@ renderer_create_texture_rgba8unorm :: (texture_id: Editor.Texture_ID, data: [] u
 }
 
 renderer_update_texture_r8unorm :: (texture_id: Editor.Texture_ID, data: [] u8, update_rect: IRect) {
-    ProfileZone("renderer_update_texture_r8unorm");
+    ProfileZone("renderer_simp_update_texture_r8unorm");
 
     texture := table_find_pointer(*renderer_state.textures, texture_id);
     if !texture {
@@ -115,7 +115,7 @@ renderer_update_texture_r8unorm :: (texture_id: Editor.Texture_ID, data: [] u8, 
 }
 
 renderer_update_texture_rgba8unorm :: (texture_id: Editor.Texture_ID, data: [] u8, update_rect: IRect) {
-    ProfileZone("renderer_update_texture_rgba8unorm");
+    ProfileZone("renderer_simp_update_texture_rgba8unorm");
 
     texture := table_find_pointer(*renderer_state.textures, texture_id);
     if !texture {
@@ -146,17 +146,17 @@ renderer_update_texture_rgba8unorm :: (texture_id: Editor.Texture_ID, data: [] u
 }
 
 renderer_begin_frame :: (clear_color: Vector4) {
-    ProfileZone("renderer_begin_frame");
+    ProfileZone("renderer_simp_begin_frame");
 
     // TODO(jt): @Bug On Windows, when a window is resized, we clear the the old surface here.
     Simp.clear_render_target(clear_color.x, clear_color.y, clear_color.z, clear_color.w);
 }
 
 renderer_submit_frame :: () {
-    ProfileZone("renderer_submit_frame");
+    ProfileZone("renderer_simp_submit_frame");
     Simp.swap_buffers(renderer_state.window);
 
-    // :WindowVSync
+    // :WindowsVSync
     //
     // @Hack wglSwapInterval unfortunately does nothing (at least on my computer/drivers).
     // This seems to help and I noticed no bad side effects yet. However, some people
@@ -172,7 +172,7 @@ renderer_submit_frame :: () {
 }
 
 renderer_draw :: (render_commands: [] Editor.Render_Command) {
-    ProfileZone("renderer_draw");
+    ProfileZone("renderer_simp_draw");
 
     // TODO(jt): @Speed Realistically, they all point to the same texture, so maybe we want
     // to shape the API such that there is only one texture binding followed by an instanced

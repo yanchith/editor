@@ -1,0 +1,352 @@
+renderer_init :: (window: Window_Type, arena: *Arena) -> success: bool {
+    #if OS == .WINDOWS {
+        vulkan_library := LoadLibraryA("vulkan-1.dll");
+        if !vulkan_library {
+            log_error("Could not load Vulkan dynamic library");
+            exit(1);
+        }
+        
+        vulkan_load_global_functions(vulkan_library, GetProcAddress);
+    } else {
+        #assert false "Unsupported OS";
+    }
+    
+    
+    APPLICATION_NAME :: "editor";
+    
+    application_info: VkApplicationInfo;
+    application_info.pApplicationName = APPLICATION_NAME;
+    application_info.apiVersion       = VK_API_VERSION_1_3;
+
+    instance_layers: [..] *u8;
+    instance_layers.allocator = arena_allocator(arena);
+    #if SANITY {
+        // TODO(jt): VK_EXT_debug_utils lets you receive the messages in your own callback.
+        array_add(*instance_layers, "VK_LAYER_KHRONOS_validation");
+    }
+
+    instance_extensions: [..] *u8;
+    instance_extensions.allocator = arena_allocator(arena);
+    #if OS == .WINDOWS {
+        array_add(*instance_extensions, VK_KHR_SURFACE_EXTENSION_NAME);
+        array_add(*instance_extensions, VK_KHR_WIN32_SURFACE_EXTENSION_NAME);
+    } else {
+        #assert false "Unsupported OS";
+    }
+    
+    instance_create_info: VkInstanceCreateInfo;
+    instance_create_info.pApplicationInfo        = *application_info;
+    instance_create_info.enabledLayerCount       = cast(u32, instance_layers.count);
+    instance_create_info.ppEnabledLayerNames     = instance_layers.data;
+    instance_create_info.enabledExtensionCount   = cast(u32, instance_extensions.count);
+    instance_create_info.ppEnabledExtensionNames = instance_extensions.data;
+    
+    instance: VkInstance;
+    check(vkCreateInstance(*instance_create_info, null, *instance));
+    
+    vulkan_load_instance_functions(instance);
+    
+    physical_device_count: u32;
+    check(vkEnumeratePhysicalDevices(instance, *physical_device_count, null));
+
+    physical_devices: [..] VkPhysicalDevice;
+    physical_devices.allocator = temp; // We won't be needing these once we pick a suitable device.
+    array_resize(*physical_devices, physical_device_count);
+    check(vkEnumeratePhysicalDevices(instance, *physical_device_count, physical_devices.data));
+    
+    physical_device_index: s64;
+    {
+        best_physical_device_index := -1;
+        best_physical_device_score := -1;
+        for physical_devices {
+            physical_device_properties: VkPhysicalDeviceProperties2;
+            vkGetPhysicalDeviceProperties2(it, *physical_device_properties);
+
+            device_name := to_string(physical_device_properties.properties.deviceName);
+            device_type := physical_device_properties.properties.deviceType;
+
+            log("Found Vulkan physical device [%]: %, %", it_index, device_name, device_type);
+
+            score: s64;
+            if device_type == {
+                case .VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU;    score = 9000;
+                case .VK_PHYSICAL_DEVICE_TYPE_INTEGRATED_GPU;  score = 420;
+                case .VK_PHYSICAL_DEVICE_TYPE_VIRTUAL_GPU;     score = 69;
+                case .VK_PHYSICAL_DEVICE_TYPE_CPU;             score = 42;
+                case .VK_PHYSICAL_DEVICE_TYPE_OTHER;           score = 1;
+                case;                                          score = 1;
+            }
+
+            if score > best_physical_device_score {
+                best_physical_device_index = it_index;
+                best_physical_device_score = score;
+            }
+        }
+
+        physical_device_index = best_physical_device_index;
+    }
+
+    if physical_device_index == -1 {
+        log_error("Could not find suitable Vulkan physical device");
+        return false;
+    }
+    
+    physical_device := physical_devices[physical_device_index];
+
+    physical_device_properties: VkPhysicalDeviceProperties2;
+    vkGetPhysicalDeviceProperties2(physical_device, *physical_device_properties);
+    
+    {
+        name := to_string(physical_device_properties.properties.deviceName);
+        type := physical_device_properties.properties.deviceType;
+
+        log("Selected physical device [%]: %, %", physical_device_index, name, type);
+    }
+
+    queue_family_count: u32;
+    vkGetPhysicalDeviceQueueFamilyProperties(physical_device, *queue_family_count, null);
+    
+    queue_families: [..] VkQueueFamilyProperties;
+    queue_families.allocator = temp; // We won't be needing this array once we pick a suitable queue.
+    array_resize(*queue_families, queue_family_count);
+    vkGetPhysicalDeviceQueueFamilyProperties(physical_device, *queue_family_count, queue_families.data);
+
+    QUEUE_FAMILY_INDEX_INVALID: u32 : U32_MAX;
+    queue_family_index: u32 = QUEUE_FAMILY_INDEX_INVALID;
+    for queue_families {
+        if it.queueFlags & .VK_QUEUE_GRAPHICS_BIT {
+            queue_family_index = cast(u32, it_index);
+            break;
+        }
+    }
+
+    if queue_family_index == QUEUE_FAMILY_INDEX_INVALID {
+        log_error("Could not find suitable Vulkan queue family");
+        return false;
+    }
+    
+    #if OS == .WINDOWS {
+        if !vkGetPhysicalDeviceWin32PresentationSupportKHR(physical_device, queue_family_index) {
+            log_error("Graphics queue can't present. Exiting.");
+            return false;
+        }
+    } else {
+        #assert false "Unsupported OS";
+    }
+    
+    queue_priorities: f32 = 1.0;
+
+    device_queue_create_info: VkDeviceQueueCreateInfo;
+    device_queue_create_info.queueFamilyIndex = queue_family_index;
+    device_queue_create_info.queueCount       = 1;
+    device_queue_create_info.pQueuePriorities = *queue_priorities;
+
+    device_extensions: [..] *u8;
+    device_extensions.allocator = arena_allocator(arena);
+    array_add(*device_extensions, VK_KHR_SWAPCHAIN_EXTENSION_NAME);
+
+    enabled_vk10_features: VkPhysicalDeviceFeatures;
+    enabled_vk10_features.samplerAnisotropy = VK_TRUE; // nocheckin do we actually need this for 2D?
+
+    enabled_vk12_features: VkPhysicalDeviceVulkan12Features;
+    enabled_vk12_features.descriptorIndexing                        = VK_TRUE;
+    enabled_vk12_features.shaderSampledImageArrayNonUniformIndexing = VK_TRUE;
+    enabled_vk12_features.descriptorBindingVariableDescriptorCount  = VK_TRUE;
+    enabled_vk12_features.runtimeDescriptorArray                    = VK_TRUE;
+    enabled_vk12_features.bufferDeviceAddress                       = VK_TRUE;
+
+    enabled_vk13_features: VkPhysicalDeviceVulkan13Features;
+    enabled_vk13_features.pNext            = *enabled_vk12_features;
+    enabled_vk13_features.synchronization2 = VK_TRUE;
+    enabled_vk13_features.dynamicRendering = VK_TRUE;
+
+    device_create_info: VkDeviceCreateInfo;
+    device_create_info.pNext                   = *enabled_vk13_features;
+    device_create_info.queueCreateInfoCount    = 1;
+    device_create_info.pQueueCreateInfos       = *device_queue_create_info;
+    device_create_info.enabledExtensionCount   = cast(u32, device_extensions.count);
+    device_create_info.ppEnabledExtensionNames = device_extensions.data;
+    device_create_info.pEnabledFeatures        = *enabled_vk10_features;
+
+    device: VkDevice;
+    check(vkCreateDevice(physical_device, *device_create_info, null, *device));
+    
+    vulkan_load_device_functions(device);
+
+    queue: VkQueue;
+    vkGetDeviceQueue(device, queue_family_index, 0, *queue);
+
+    // See VMA_DYNAMIC_VULKAN_FUNCTIONS.
+    allocator_vulkan_functions: VmaVulkanFunctions;
+    allocator_vulkan_functions.vkGetInstanceProcAddr = vkGetInstanceProcAddr;
+    allocator_vulkan_functions.vkGetDeviceProcAddr   = vkGetDeviceProcAddr;
+
+    allocator_create_info: VmaAllocatorCreateInfo;
+    allocator_create_info.flags            = .VMA_ALLOCATOR_CREATE_BUFFER_DEVICE_ADDRESS_BIT;
+    allocator_create_info.physicalDevice   = physical_device;
+    allocator_create_info.device           = device;
+    allocator_create_info.pVulkanFunctions = *allocator_vulkan_functions;
+    allocator_create_info.instance         = instance;
+
+    allocator: VmaAllocator;
+    check(vmaCreateAllocator(*vma_allocator_create_info, *allocator));
+
+    surface: VkSurfaceKHR;
+    #if OS == .WINDOWS {
+        log("Creating surface from HWND");
+
+        surface_create_info: VkWin32SurfaceCreateInfoKHR;
+        surface_create_info.hinstance = GetModuleHandleA(null);
+        surface_create_info.hwnd      = window;
+
+        check(vkCreateWin32SurfaceKHR(instance, *surface_create_info, null, *surface));
+
+        log("Created surface from HWND");
+    } else {
+        #assert false, "Unsupported OS";
+    }
+    
+    surface_capabilities: VkSurfaceCapabilitiesKHR;
+    vkGetPhysicalDeviceSurfaceCapabilitiesKHR(physical_device, surface, *surface_capabilities);
+
+    swapchain_extent := surface_capabilities.currentExtent;
+    if (swapchain_extent.width == U32_MAX) {
+        swapchain_extent = { width = cast(u32, window_width), height = cast(u32, window_height) };
+    }
+    
+    swapchain_image_format := VkFormat.VK_FORMAT_B8G8R8A8_SRGB;
+    
+    swapchain_create_info: VkSwapchainCreateInfoKHR;
+    swapchain_create_info.surface          = surface;
+    swapchain_create_info.minImageCount    = surface_capabilities.minImageCount;
+    swapchain_create_info.imageFormat      = swapchain_image_format;
+    swapchain_create_info.imageColorSpace  = .VK_COLORSPACE_SRGB_NONLINEAR_KHR;
+    swapchain_create_info.imageExtent      = swapchain_extent;
+    swapchain_create_info.imageArrayLayers = 1;
+    swapchain_create_info.imageUsage       = .VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT;
+    swapchain_create_info.preTransform     = .VK_SURFACE_TRANSFORM_IDENTITY_BIT_KHR;
+    swapchain_create_info.compositeAlpha   = .VK_COMPOSITE_ALPHA_OPAQUE_BIT_KHR;
+    swapchain_create_info.presentMode      = .VK_PRESENT_MODE_FIFO_KHR; // TODO(jt): Try for Mailbox.
+    
+    swapchain: VkSwapchainKHR;
+    check(vkCreateSwapchainKHR(device, *swapchain_create_info, null, *swapchain));
+    
+    swapchain_images: [..] VkImage;
+    swapchain_images.allocator = arena_allocator(arena);
+    swapchain_image_views: [..] VkImageView;
+    swapchain_image_views.allocator = arena_allocator(arena);
+    array_resize(*swapchain_images, swapchain_image_count);
+    array_resize(*swapchain_image_views, swapchain_image_count);
+    check(vkGetSwapchainImagesKHR(device, swapchain, *swapchain_image_count, swapchain_images.data));
+    
+    for 0..swapchain_image_count - 1 {
+        image_view_create_info: VkImageViewCreateInfo;
+        image_view_create_info.image            = swapchain_images[it];
+        image_view_create_info.viewType         = .VK_IMAGE_VIEW_TYPE_2D;
+        image_view_create_info.format           = swapchain_image_format;
+        image_view_create_info.subresourceRange = { aspectMask = .VK_IMAGE_ASPECT_COLOR_BIT, levelCount = 1, layerCount = 1 };
+        
+        check(vkCreateImageView(device, *image_view_create_info, null, *swapchain_image_views[it]));
+    }
+    
+    // nocheckin create vertex buffer!
+    
+    renderer_state.arena  = arena;
+    renderer_state.window = window;
+    
+    renderer_state.instance_layers     = instance_layers;
+    renderer_state.instance_extensions = instance_extensions;
+    renderer_state.instance            = instance;
+    renderer_state.physical_device     = physical_device;
+    
+    renderer_state.device_extensions = device_extensions;
+    renderer_state.device            = device;
+    renderer_state.queue             = queue;
+    renderer_state.allocator         = allocator;
+    renderer_state.surface           = surface;
+    
+    renderer_state.swapchain_image_format = swapchain_image_format;
+    renderer_state.swapchain              = swapchain;
+    renderer_state.swapchain_images       = swapchain_images;
+    renderer_state.swapchain_image_views  = swapchain_image_views;
+    renderer_state.swapchain_out_of_date  = false;
+}
+
+renderer_update :: (window: Window_Type) {
+    
+}
+
+renderer_create_texture_r8unorm :: (texture_id: Editor.Texture_ID, data: [] u8, width: s32, height: s32, filter: Editor.Texture_Filter) {
+
+}
+
+renderer_create_texture_rgba8unorm :: (texture_id: Editor.Texture_ID, data: [] u8, width: s32, height: s32, filter: Editor.Texture_Filter) {
+
+}
+
+renderer_update_texture_r8unorm :: (texture_id: Editor.Texture_ID, data: [] u8, update_rect: IRect) {
+
+}
+
+renderer_update_texture_rgba8unorm :: (texture_id: Editor.Texture_ID, data: [] u8, update_rect: IRect) {
+
+}
+
+renderer_begin_frame :: (clear_color: Vector4) {
+    
+}
+
+renderer_submit_frame :: () {
+
+}
+
+renderer_draw :: (render_commands: [] Editor.Render_Command) {
+
+}
+
+#scope_file
+
+#import "Window_Type";
+#import "Vulkan";
+
+renderer_state: Renderer_State;
+Renderer_State :: struct {
+    arena:  *Arena;
+    window: *void;
+
+    instance_layers:     [..] string;
+    instance_extensions: [..] string;
+    instance:            VkInstance;
+    physical_device:     VkPhysicalDevice;
+    
+    device_extensions: [..] string;
+    device:            VkDevice;
+    queue:             VkQueue;
+    allocator:         VmaAllocator;
+    surface:           VkSurfaceKHR;
+    
+    swapchain_image_format: VkFormat;
+    swapchain:              VkSwapchain;
+    swapchain_images:       [..] VkImage;
+    swapchain_image_views:  [..] VkImageView;
+    
+    
+    textures: Table(Editor.Texture_ID, Texture); // We currently aren't careful about allocating textures, but there aren't many. :Malloc
+    
+    text_pipeline:          VkPipeline;
+    text_subpixel_pipeline: VkPipeline;
+}
+
+MAX_VERTICES :: 1 << 20;
+
+Vertex :: struct {
+    position:   Vector2;
+    tex_coords: Vector2;
+}
+
+check :: (result: VkResult, scope := #caller_scope) #expand {
+    if result != .VK_SUCCESS {
+        log_error("Vulkan returned error: %", result);
+        return,invoker false;
+    }
+}
