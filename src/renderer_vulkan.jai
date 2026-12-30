@@ -1,4 +1,4 @@
-renderer_init :: (window: Window_Type, arena: *Arena) -> success: bool {
+renderer_vulkan_init :: (window: Window_Type, window_width: s32, window_height: s32, arena: *Arena) -> success: bool {
     #if OS == .WINDOWS {
         vulkan_library := LoadLibraryA("vulkan-1.dll");
         if !vulkan_library {
@@ -19,14 +19,14 @@ renderer_init :: (window: Window_Type, arena: *Arena) -> success: bool {
     application_info.apiVersion       = VK_API_VERSION_1_3;
 
     instance_layers: [..] *u8;
-    instance_layers.allocator = arena_allocator(arena);
+    instance_layers.allocator = temp;
     #if SANITY {
         // TODO(jt): VK_EXT_debug_utils lets you receive the messages in your own callback.
         array_add(*instance_layers, "VK_LAYER_KHRONOS_validation");
     }
 
     instance_extensions: [..] *u8;
-    instance_extensions.allocator = arena_allocator(arena);
+    instance_extensions.allocator = temp;
     #if OS == .WINDOWS {
         array_add(*instance_extensions, VK_KHR_SURFACE_EXTENSION_NAME);
         array_add(*instance_extensions, VK_KHR_WIN32_SURFACE_EXTENSION_NAME);
@@ -142,7 +142,7 @@ renderer_init :: (window: Window_Type, arena: *Arena) -> success: bool {
     device_queue_create_info.pQueuePriorities = *queue_priorities;
 
     device_extensions: [..] *u8;
-    device_extensions.allocator = arena_allocator(arena);
+    device_extensions.allocator = temp;
     array_add(*device_extensions, VK_KHR_SWAPCHAIN_EXTENSION_NAME);
 
     enabled_vk10_features: VkPhysicalDeviceFeatures;
@@ -189,7 +189,7 @@ renderer_init :: (window: Window_Type, arena: *Arena) -> success: bool {
     allocator_create_info.instance         = instance;
 
     allocator: VmaAllocator;
-    check(vmaCreateAllocator(*vma_allocator_create_info, *allocator));
+    check(vmaCreateAllocator(*allocator_create_info, *allocator));
 
     surface: VkSurfaceKHR;
     #if OS == .WINDOWS {
@@ -230,6 +230,9 @@ renderer_init :: (window: Window_Type, arena: *Arena) -> success: bool {
     
     swapchain: VkSwapchainKHR;
     check(vkCreateSwapchainKHR(device, *swapchain_create_info, null, *swapchain));
+
+    swapchain_image_count: u32;
+    check(vkGetSwapchainImagesKHR(device, swapchain, *swapchain_image_count, null));
     
     swapchain_images: [..] VkImage;
     swapchain_images.allocator = arena_allocator(arena);
@@ -254,53 +257,54 @@ renderer_init :: (window: Window_Type, arena: *Arena) -> success: bool {
     renderer_state.arena  = arena;
     renderer_state.window = window;
     
-    renderer_state.instance_layers     = instance_layers;
-    renderer_state.instance_extensions = instance_extensions;
-    renderer_state.instance            = instance;
-    renderer_state.physical_device     = physical_device;
+    renderer_state.instance        = instance;
+    renderer_state.physical_device = physical_device;
     
-    renderer_state.device_extensions = device_extensions;
-    renderer_state.device            = device;
-    renderer_state.queue             = queue;
-    renderer_state.allocator         = allocator;
-    renderer_state.surface           = surface;
+    renderer_state.device    = device;
+    renderer_state.queue     = queue;
+    renderer_state.allocator = allocator;
+    renderer_state.surface   = surface;
     
     renderer_state.swapchain_image_format = swapchain_image_format;
     renderer_state.swapchain              = swapchain;
     renderer_state.swapchain_images       = swapchain_images;
     renderer_state.swapchain_image_views  = swapchain_image_views;
     renderer_state.swapchain_out_of_date  = false;
+    
+    // nocheckin cleanup everything we created if we fail.
+    
+    return false; // nocheckin
 }
 
-renderer_update :: (window: Window_Type) {
+renderer_vulkan_update :: (window_width: s32, window_height: s32) {
     
 }
 
-renderer_create_texture_r8unorm :: (texture_id: Editor.Texture_ID, data: [] u8, width: s32, height: s32, filter: Editor.Texture_Filter) {
+renderer_vulkan_create_texture_r8unorm :: (texture_id: Editor.Texture_ID, data: [] u8, width: s32, height: s32, filter: Editor.Texture_Filter) {
 
 }
 
-renderer_create_texture_rgba8unorm :: (texture_id: Editor.Texture_ID, data: [] u8, width: s32, height: s32, filter: Editor.Texture_Filter) {
+renderer_vulkan_create_texture_rgba8unorm :: (texture_id: Editor.Texture_ID, data: [] u8, width: s32, height: s32, filter: Editor.Texture_Filter) {
 
 }
 
-renderer_update_texture_r8unorm :: (texture_id: Editor.Texture_ID, data: [] u8, update_rect: IRect) {
+renderer_vulkan_update_texture_r8unorm :: (texture_id: Editor.Texture_ID, data: [] u8, update_rect: IRect) {
 
 }
 
-renderer_update_texture_rgba8unorm :: (texture_id: Editor.Texture_ID, data: [] u8, update_rect: IRect) {
+renderer_vulkan_update_texture_rgba8unorm :: (texture_id: Editor.Texture_ID, data: [] u8, update_rect: IRect) {
 
 }
 
-renderer_begin_frame :: (clear_color: Vector4) {
+renderer_vulkan_begin_frame :: (clear_color: Vector4) {
     
 }
 
-renderer_submit_frame :: () {
+renderer_vulkan_submit_frame :: () {
 
 }
 
-renderer_draw :: (render_commands: [] Editor.Render_Command) {
+renderer_vulkan_draw :: (render_commands: [] Editor.Render_Command) {
 
 }
 
@@ -309,42 +313,44 @@ renderer_draw :: (render_commands: [] Editor.Render_Command) {
 #import "Window_Type";
 #import "Vulkan";
 
+MAX_VERTICES :: 1 << 20;
+
 renderer_state: Renderer_State;
 Renderer_State :: struct {
     arena:  *Arena;
     window: *void;
 
-    instance_layers:     [] string;
-    instance_extensions: [] string;
     instance:            VkInstance;
     physical_device:     VkPhysicalDevice;
     
-    device_extensions: [] string;
     device:            VkDevice;
     queue:             VkQueue;
     allocator:         VmaAllocator;
     surface:           VkSurfaceKHR;
     
     swapchain_image_format: VkFormat;
-    swapchain:              VkSwapchain;
+    swapchain:              VkSwapchainKHR;
     swapchain_images:       [..] VkImage;
     swapchain_image_views:  [..] VkImageView;
+    swapchain_out_of_date:  bool;
     
     color_pipeline:         VkPipeline;
     text_pipeline:          VkPipeline;
     text_subpixel_pipeline: VkPipeline;
 
-    textures: Table(Editor.Texture_ID, Texture); // We currently aren't careful about allocating textures, but there aren't many. :Malloc
+    textures: Table(Editor.Texture_ID, Texture_Data); // We currently aren't careful about allocating textures, but there aren't many. :Malloc
 }
-
-MAX_VERTICES :: 1 << 20;
 
 Vertex :: struct {
     position:   Vector2;
     tex_coords: Vector2;
 }
 
-check :: (result: VkResult, scope := #caller_scope) #expand {
+Texture_Data :: struct {
+    dummy: u32;
+}
+
+check :: (result: VkResult, scope := #scope_caller) #expand {
     if result != .VK_SUCCESS {
         log_error("Vulkan returned error: %", result);
         return,invoker false;

@@ -164,10 +164,10 @@ main                              C:\Users\yanchith\workspace\editor\src\main.ja
 }
 
 #import "Basic"()(MEMORY_DEBUGGER = DEBUG_MEMORY);
+#import "Arena";
 #import "Sort";
 #import "Bucket_Array";
 #import "Hash_Table";
-#import "GL";
 #import "Profiler"()(IMPORT_MODE = .RUNTIME);
 
 String         :: #import "String";
@@ -181,13 +181,13 @@ Process        :: #import "Process"; // This is our modified version. See :Modif
 Clipboard      :: #import "Clipboard";
 Editor         :: #import,file "editor/editor.jai"()(VERSION_MAJOR, VERSION_MINOR, VERSION_PATCH, BUILD_TIMESTAMP, SANITY);
 
+U32_MAX :: Math.U32_MAX;
 floor   :: Math.floor;
+Vector2 :: Editor.Vector2;
 Vector4 :: Editor.Vector4;
 IRect   :: Editor.IRect;
 
-// TODO(jt): Simp/OpenGL works everywhere, but Simp is a little too big and OpenGL drivers a little too buggy.
-// Also it would be good if we could control the latency a little. Do our own backends?
-// Vulkan on Windows and Linux, and Metal on macOS? We could even try Aaltonen's NoGraphicsAPI.
+// TODO(jt): Metal Renderer for macOS.
 #load "renderer_vulkan.jai";
 #load "renderer_simp.jai";
 #load "logger.jai";
@@ -391,15 +391,7 @@ main :: () {
 
     window := Window.create_window(1600, 1000, "editor");
     platform_state.window = window;
-
-    {
-        success := renderer_init(window);
-        if !success {
-            log_error("Failed to init renderer");
-            exit(1);
-        }
-    }
-
+    
     platform: Editor.Platform;
     #if OS == .WINDOWS {
         // :VirtualMemoryProcs
@@ -893,18 +885,70 @@ main :: () {
 
         return true;
     }
-
-    renderer: Editor.Renderer;
-    renderer.create_texture_r8unorm    = renderer_create_texture_r8unorm;
-    renderer.create_texture_rgba8unorm = renderer_create_texture_rgba8unorm;
-    renderer.update_texture_r8unorm    = renderer_update_texture_r8unorm;
-    renderer.update_texture_rgba8unorm = renderer_update_texture_rgba8unorm;
-    renderer.begin_frame               = renderer_begin_frame;
-    renderer.submit_frame              = renderer_submit_frame;
-    renderer.draw                      = renderer_draw;
-
+    
     _, _, window_width, window_height := Window.get_dimensions(window, right_handed = false);
-
+    
+    renderer: Editor.Renderer;
+    renderer_update: (window_width: s32, window_height: s32);
+    #if OS == .WINDOWS || OS == .LINUX {
+        {
+            vulkan_arena_procs: Arena_Procs;
+            vulkan_arena_procs.page_size    = platform.page_size;
+            vulkan_arena_procs.mem_reserve  = platform.mem_reserve;
+            vulkan_arena_procs.mem_release  = platform.mem_release;
+            vulkan_arena_procs.mem_commit   = platform.mem_commit;
+            vulkan_arena_procs.mem_decommit = platform.mem_decommit;
+            vulkan_arena := arena_new(vulkan_arena_procs);
+            
+            success := renderer_vulkan_init(window, window_width, window_height, vulkan_arena);
+            if success {
+                renderer_update                    = renderer_vulkan_update;
+                renderer.create_texture_r8unorm    = renderer_vulkan_create_texture_r8unorm;
+                renderer.create_texture_rgba8unorm = renderer_vulkan_create_texture_rgba8unorm;
+                renderer.update_texture_r8unorm    = renderer_vulkan_update_texture_r8unorm;
+                renderer.update_texture_rgba8unorm = renderer_vulkan_update_texture_rgba8unorm;
+                renderer.begin_frame               = renderer_vulkan_begin_frame;
+                renderer.submit_frame              = renderer_vulkan_submit_frame;
+                renderer.draw                      = renderer_vulkan_draw;
+            } else {
+                arena_deinit(vulkan_arena);
+                
+                log_error("Failed to init Vulkan renderer. Falling back to Simp.");
+                success = renderer_simp_init(window);
+                if success {
+                    renderer_update                    = renderer_simp_update;
+                    renderer.create_texture_r8unorm    = renderer_simp_create_texture_r8unorm;
+                    renderer.create_texture_rgba8unorm = renderer_simp_create_texture_rgba8unorm;
+                    renderer.update_texture_r8unorm    = renderer_simp_update_texture_r8unorm;
+                    renderer.update_texture_rgba8unorm = renderer_simp_update_texture_rgba8unorm;
+                    renderer.begin_frame               = renderer_simp_begin_frame;
+                    renderer.submit_frame              = renderer_simp_submit_frame;
+                    renderer.draw                      = renderer_simp_draw;
+                } else {
+                    log_error("Failed to init Simp renderer. Exiting.");
+                    exit(1);
+                }
+            }
+        }
+    } else #if OS == .MACOS {
+        {
+            success = renderer_simp_init(window);
+            if success {
+                log_error("Failed to init Simp (GL) renderer. Exiting.");
+                exit(1);
+            } else {
+                renderer_update                    = renderer_simp_update;
+                renderer.create_texture_r8unorm    = renderer_simp_create_texture_r8unorm;
+                renderer.create_texture_rgba8unorm = renderer_simp_create_texture_rgba8unorm;
+                renderer.update_texture_r8unorm    = renderer_simp_update_texture_r8unorm;
+                renderer.update_texture_rgba8unorm = renderer_simp_update_texture_rgba8unorm;
+                renderer.begin_frame               = renderer_simp_begin_frame;
+                renderer.submit_frame              = renderer_simp_submit_frame;
+                renderer.draw                      = renderer_simp_draw;
+            }
+        }
+    }
+    
     input: Editor.Input;
     input.data_path   = data_path;
     input.log_path    = log_path;
@@ -956,21 +1000,13 @@ main :: () {
         input_events.allocator = temp;
 
         Input.update_window_events();
-        for Input.get_window_resizes() {
-            renderer_update(it.window);
-
-            if it.window == window {
-                input.window_size = { it.width, it.height };
-            }
-        }
+        _, _, window_width, window_height = Window.get_dimensions(window, right_handed = false);
+        input.window_size = { window_width, window_height };
 
         scale_factor := platform_get_window_scale_factor(window);
-        if scale_factor != input.window_scale_factor {
-            renderer_update(window);
-        }
-
         input.window_scale_factor = scale_factor;
 
+        renderer_update(window_width, window_height);
 
         // modules/Input only sends modifier keys for KEYBOARD events, but we want to send them for CODEPOINT
         // events (somewhat corresponding to TEXT_INPUT). For this reason, we track the latest state here,

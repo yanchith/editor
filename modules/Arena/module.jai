@@ -237,7 +237,7 @@ arena_deinit :: (arena: *Arena) {
         }
     }
 
-    // Arena may or may not have been created with arena_allocate. In case it wasn't and it is still
+    // Arena may or may not have been created with arena_new. In case it wasn't and it is still
     // accessible after, we clear it to zero and it can be initialized again with arena_init.
 
     memory_start := arena.memory_start;

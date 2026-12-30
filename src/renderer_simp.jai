@@ -1,4 +1,4 @@
-renderer_init :: (window: WT.Window_Type) -> success: bool {
+renderer_simp_init :: (window: WT.Window_Type) -> success: bool {
     Simp.set_render_target(window, .LEFT_HANDED);
 
     // :WindowsVSync
@@ -30,14 +30,17 @@ renderer_init :: (window: WT.Window_Type) -> success: bool {
     renderer_state.text_shader_subpixel.gl_handle   = Simp.get_shader_program(TEXT_SHADER_SUBPIXEL);
     renderer_state.text_shader_subpixel.alpha_blend = true;
 
-    renderer_update(window);
-}
-
-renderer_update :: (window: WT.Window_Type) {
     Simp.update_window(window);
+    
+    return true;
 }
 
-renderer_create_texture_r8unorm :: (texture_id: Editor.Texture_ID, data: [] u8, width: s32, height: s32, filter: Editor.Texture_Filter) {
+renderer_simp_update :: (window_width: s32, window_height: s32) {
+    // Simp wants more work here. It will query for the window size itself.
+    Simp.update_window(renderer_state.window);
+}
+
+renderer_simp_create_texture_r8unorm :: (texture_id: Editor.Texture_ID, data: [] u8, width: s32, height: s32, filter: Editor.Texture_Filter) {
     bitmap: Simp.Bitmap;
     Simp.bitmap_alloc(*bitmap, width, height, .R8,, temp);
     bitmap.flags &= ~.FREE_DATA_ON_DEINIT; // The bitmap is allocated in temporary storage, so no need.
@@ -60,7 +63,7 @@ renderer_create_texture_r8unorm :: (texture_id: Editor.Texture_ID, data: [] u8, 
     table_add(*renderer_state.textures, texture_id, texture);
 }
 
-renderer_create_texture_rgba8unorm :: (texture_id: Editor.Texture_ID, data: [] u8, width: s32, height: s32, filter: Editor.Texture_Filter) {
+renderer_simp_create_texture_rgba8unorm :: (texture_id: Editor.Texture_ID, data: [] u8, width: s32, height: s32, filter: Editor.Texture_Filter) {
     bitmap: Simp.Bitmap;
     Simp.bitmap_alloc(*bitmap, width, height, .RGBA8,, temp);
     bitmap.flags &= ~.FREE_DATA_ON_DEINIT; // The bitmap is allocated in temporary storage, so no need.
@@ -83,7 +86,7 @@ renderer_create_texture_rgba8unorm :: (texture_id: Editor.Texture_ID, data: [] u
     table_add(*renderer_state.textures, texture_id, texture);
 }
 
-renderer_update_texture_r8unorm :: (texture_id: Editor.Texture_ID, data: [] u8, update_rect: IRect) {
+renderer_simp_update_texture_r8unorm :: (texture_id: Editor.Texture_ID, data: [] u8, update_rect: IRect) {
     ProfileZone("renderer_simp_update_texture_r8unorm");
 
     texture := table_find_pointer(*renderer_state.textures, texture_id);
@@ -114,7 +117,7 @@ renderer_update_texture_r8unorm :: (texture_id: Editor.Texture_ID, data: [] u8, 
                  data.data);
 }
 
-renderer_update_texture_rgba8unorm :: (texture_id: Editor.Texture_ID, data: [] u8, update_rect: IRect) {
+renderer_simp_update_texture_rgba8unorm :: (texture_id: Editor.Texture_ID, data: [] u8, update_rect: IRect) {
     ProfileZone("renderer_simp_update_texture_rgba8unorm");
 
     texture := table_find_pointer(*renderer_state.textures, texture_id);
@@ -145,24 +148,30 @@ renderer_update_texture_rgba8unorm :: (texture_id: Editor.Texture_ID, data: [] u
                  data.data);
 }
 
-renderer_begin_frame :: (clear_color: Vector4) {
+renderer_simp_begin_frame :: (clear_color: Vector4) {
     ProfileZone("renderer_simp_begin_frame");
 
     // TODO(jt): @Bug On Windows, when a window is resized, we clear the the old surface here.
     Simp.clear_render_target(clear_color.x, clear_color.y, clear_color.z, clear_color.w);
 }
 
-renderer_submit_frame :: () {
+renderer_simp_submit_frame :: () {
     ProfileZone("renderer_simp_submit_frame");
     Simp.swap_buffers(renderer_state.window);
 
     // :WindowsVSync
     //
     // @Hack wglSwapInterval unfortunately does nothing (at least on my computer/drivers).
+    //
     // This seems to help and I noticed no bad side effects yet. However, some people
     // experienced stutter with DwmFlush, so we need to watch this closely.
     //
     // More discussion here: https://github.com/glfw/glfw/issues/2733
+    //
+    // UPDATE: Could this be the cold-start stutter we are experiencing after a period of editor inactivity?
+    // But then we have a choice between high power consumption and stutter, because I found no other way to VSync
+    // that actually does something.
+    //
     #if OS == .WINDOWS {
         hresult := DwmFlush();
         if hresult != S_OK {
@@ -171,7 +180,7 @@ renderer_submit_frame :: () {
     }
 }
 
-renderer_draw :: (render_commands: [] Editor.Render_Command) {
+renderer_simp_draw :: (render_commands: [] Editor.Render_Command) {
     ProfileZone("renderer_simp_draw");
 
     // TODO(jt): @Speed Realistically, they all point to the same texture, so maybe we want
@@ -278,6 +287,8 @@ renderer_draw :: (render_commands: [] Editor.Render_Command) {
 
 
 #scope_file
+
+#import "GL";
 
 WT     :: #import "Window_Type";
 Simp   :: #import "Simp";
