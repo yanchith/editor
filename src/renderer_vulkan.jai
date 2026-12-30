@@ -65,7 +65,7 @@ renderer_vulkan_init :: (window: Window_Type, window_width: s32, window_height: 
             device_name := to_string(physical_device_properties.properties.deviceName);
             device_type := physical_device_properties.properties.deviceType;
 
-            log("Found Vulkan physical device [%]: %, %", it_index, device_name, device_type);
+            log("Found physical device [%]: %, %", it_index, device_name, device_type);
 
             score: s64;
             if device_type == {
