@@ -294,6 +294,29 @@ renderer_vulkan_init :: (window: Window_Type, window_width: s32, window_height: 
         check(vkCreateImageView(device, *image_view_create_info, null, *swapchain_image_views[it]));
     }
     
+    vertex_buffers: [MAX_FRAMES_IN_FLIGHT] Vertex_Buffer_Data;
+    
+    for 0..MAX_FRAMES_IN_FLIGHT - 1 {
+        vertex_buffer_size := size_of(Vertex) * MAX_VERTICES;
+        
+        vertex_buffer_create_info: VkBufferCreateInfo;
+        vertex_buffer_create_info.size  = cast(u64, vertex_buffer_size);
+        vertex_buffer_create_info.usage = .VK_BUFFER_USAGE_VERTEX_BUFFER_BIT;
+        
+        // Note the absence of VMA_ALLOCATION_CREATE_HOST_ACCESS_ALLOW_TRANSFER_INSTEAD_BIT.
+        // We require the allocation to succeed for simplicity, implying it is small enough for BAR or having ReBAR enabled.
+        vertex_buffer_allocation_create_info: VmaAllocationCreateInfo;
+        vertex_buffer_allocation_create_info.flags = .VMA_ALLOCATION_CREATE_HOST_ACCESS_SEQUENTIAL_WRITE_BIT | .VMA_ALLOCATION_CREATE_MAPPED_BIT;
+        vertex_buffer_allocation_create_info.usage = .VMA_MEMORY_USAGE_AUTO;
+
+        vertex_buffer: VkBuffer;
+        vertex_buffer_allocation: VmaAllocation;
+        vertex_buffer_allocation_info: VmaAllocationInfo;
+        check(vmaCreateBuffer(allocator, *vertex_buffer_create_info, *vertex_buffer_allocation_create_info, *vertex_buffer, *vertex_buffer_allocation, *vertex_buffer_allocation_info));
+        
+        vertex_buffers[it] = { vertex_buffer, vertex_buffer_allocation, vertex_buffer_allocation_info };
+    }
+    
     // nocheckin create vertex buffer!
     
     renderer_state.arena  = arena;
@@ -312,6 +335,8 @@ renderer_vulkan_init :: (window: Window_Type, window_width: s32, window_height: 
     renderer_state.swapchain_images       = swapchain_images;
     renderer_state.swapchain_image_views  = swapchain_image_views;
     renderer_state.swapchain_out_of_date  = false;
+    
+    renderer_state.vertex_buffers = vertex_buffers;
     
     // nocheckin cleanup everything we created if we fail.
     
@@ -378,6 +403,8 @@ renderer_vulkan_draw :: (render_commands: [] Editor.Render_Command) {
     }
 }
 
+MAX_FRAMES_IN_FLIGHT :: 2;
+
 MAX_VERTICES :: 1 << 20;
 
 renderer_state: Renderer_State;
@@ -399,6 +426,8 @@ Renderer_State :: struct {
     swapchain_image_views:  [..] VkImageView;
     swapchain_out_of_date:  bool;
     
+    vertex_buffers: [MAX_FRAMES_IN_FLIGHT] Vertex_Buffer_Data;
+    
     color_pipeline:         VkPipeline;
     text_pipeline:          VkPipeline;
     text_subpixel_pipeline: VkPipeline;
@@ -409,6 +438,12 @@ Renderer_State :: struct {
 Vertex :: struct {
     position:   Vector2;
     tex_coords: Vector2;
+}
+
+Vertex_Buffer_Data :: struct {
+    buffer: VkBuffer;
+    allocation: VmaAllocation;
+    allocation_info: VmaAllocationInfo;
 }
 
 Texture_Data :: struct {
