@@ -25,6 +25,26 @@ f64 :: float64;
     BUILD_TIMESTAMP :: "unknown date";
 }
 
+// SANITY enables additional costly asserts for operations.
+#if #exists(__SANITY) {
+    SANITY :: __SANITY;
+} else {
+    SANITY :: false;
+}
+
+#if OS == .WINDOWS {
+    #if #exists(__WINDOWS_CONSOLE) {
+        WINDOWS_CONSOLE :: __WINDOWS_CONSOLE;
+    } else {
+        WINDOWS_CONSOLE :: false;
+    }
+
+    #if !WINDOWS_CONSOLE {
+        Windows_Resources :: #import "Windows_Resources";
+        #run Windows_Resources.disable_runtime_console();
+    }
+}
+
 // DEBUG_MEMORY enables runtime allocation tracking and leak reporting.
 //
 // :MemoryDebuggerVsArenas
@@ -108,25 +128,7 @@ main                              C:\Users\yanchith\workspace\editor\src\main.ja
     };
 */
 
-// SANITY enables additional costly asserts for operations.
-#if #exists(__SANITY) {
-    SANITY :: __SANITY;
-} else {
-    SANITY :: false;
-}
-
-#if OS == .WINDOWS {
-    #if #exists(__WINDOWS_CONSOLE) {
-        WINDOWS_CONSOLE :: __WINDOWS_CONSOLE;
-    } else {
-        WINDOWS_CONSOLE :: false;
-    }
-
-    #if !WINDOWS_CONSOLE {
-        Windows_Resources :: #import "Windows_Resources";
-        #run Windows_Resources.disable_runtime_console();
-    }
-}
+ENABLE_VULKAN_ON_MACOS :: true; // Only enable for development!
 
 #if OS == .WINDOWS {
     #import "Windows";
@@ -890,8 +892,11 @@ main :: () {
     
     renderer: Editor.Renderer;
     renderer_update: (window_width: s32, window_height: s32);
-    #if OS == .WINDOWS || OS == .LINUX {
-        {
+    renderer_initialized := false;
+    {
+        if OS == .WINDOWS || OS == .LINUX || OS == .MACOS && ENABLE_VULKAN_ON_MACOS {
+            log("Initializing Vulkan renderer");
+            
             vulkan_arena_procs: Arena_Procs;
             vulkan_arena_procs.page_size    = platform.page_size;
             vulkan_arena_procs.mem_reserve  = platform.mem_reserve;
@@ -900,40 +905,27 @@ main :: () {
             vulkan_arena_procs.mem_decommit = platform.mem_decommit;
             vulkan_arena := arena_new(vulkan_arena_procs);
             
-            success := renderer_vulkan_init(window, window_width, window_height, vulkan_arena);
-            if success {
-                renderer_update                    = renderer_vulkan_update;
-                renderer.create_texture_r8unorm    = renderer_vulkan_create_texture_r8unorm;
-                renderer.create_texture_rgba8unorm = renderer_vulkan_create_texture_rgba8unorm;
-                renderer.update_texture_r8unorm    = renderer_vulkan_update_texture_r8unorm;
-                renderer.update_texture_rgba8unorm = renderer_vulkan_update_texture_rgba8unorm;
-                renderer.begin_frame               = renderer_vulkan_begin_frame;
-                renderer.submit_frame              = renderer_vulkan_submit_frame;
-                renderer.draw                      = renderer_vulkan_draw;
-            } else {
+            renderer_initialized = renderer_vulkan_init(window, window_width, window_height, vulkan_arena);
+            if !renderer_initialized {
+                log_error("Failed to initialize Vulkan renderer");
                 arena_deinit(vulkan_arena);
-                
-                log_error("Failed to init Vulkan renderer. Falling back to Simp.");
-                success = renderer_simp_init(window);
-                if success {
-                    renderer_update                    = renderer_simp_update;
-                    renderer.create_texture_r8unorm    = renderer_simp_create_texture_r8unorm;
-                    renderer.create_texture_rgba8unorm = renderer_simp_create_texture_rgba8unorm;
-                    renderer.update_texture_r8unorm    = renderer_simp_update_texture_r8unorm;
-                    renderer.update_texture_rgba8unorm = renderer_simp_update_texture_rgba8unorm;
-                    renderer.begin_frame               = renderer_simp_begin_frame;
-                    renderer.submit_frame              = renderer_simp_submit_frame;
-                    renderer.draw                      = renderer_simp_draw;
-                } else {
-                    log_error("Failed to init Simp renderer. Exiting.");
-                    exit(1);
-                }
             }
         }
-    } else #if OS == .MACOS {
-        {
-            success := renderer_simp_init(window);
-            if success {
+        
+        if renderer_initialized {
+            renderer_update                    = renderer_vulkan_update;
+            renderer.create_texture_r8unorm    = renderer_vulkan_create_texture_r8unorm;
+            renderer.create_texture_rgba8unorm = renderer_vulkan_create_texture_rgba8unorm;
+            renderer.update_texture_r8unorm    = renderer_vulkan_update_texture_r8unorm;
+            renderer.update_texture_rgba8unorm = renderer_vulkan_update_texture_rgba8unorm;
+            renderer.begin_frame               = renderer_vulkan_begin_frame;
+            renderer.submit_frame              = renderer_vulkan_submit_frame;
+            renderer.draw                      = renderer_vulkan_draw;
+        } else {
+            log("Initializing Simp renderer");
+
+            renderer_initialized = renderer_simp_init(window);
+            if renderer_initialized {
                 renderer_update                    = renderer_simp_update;
                 renderer.create_texture_r8unorm    = renderer_simp_create_texture_r8unorm;
                 renderer.create_texture_rgba8unorm = renderer_simp_create_texture_rgba8unorm;
@@ -942,11 +934,13 @@ main :: () {
                 renderer.begin_frame               = renderer_simp_begin_frame;
                 renderer.submit_frame              = renderer_simp_submit_frame;
                 renderer.draw                      = renderer_simp_draw;
-            } else {
-                log_error("Failed to init Simp (GL) renderer. Exiting.");
-                exit(1);
             }
         }
+    }
+    
+    if !renderer_initialized {
+        log_error("Failed to initialize any renderer. Exiting.");
+        exit(1);
     }
     
     input: Editor.Input;
