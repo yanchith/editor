@@ -396,7 +396,7 @@ main :: () {
 
     window := Window.create_window(1600, 1000, "editor");
     platform_state.window = window;
-    
+
     platform: Editor.Platform;
     #if OS == .WINDOWS {
         // :VirtualMemoryProcs
@@ -454,7 +454,7 @@ main :: () {
 
     platform.start_process = (_args: string, working_directory: string, run_through_os_shell: bool) -> started: bool, Editor.Process_Handle {
         ProfileZone("platform_start_process");
-        
+
         args := _args;
         if run_through_os_shell {
             // Both on Windows and Unix, we can shell out to an interpreter to run the args.
@@ -484,7 +484,7 @@ main :: () {
         if !success {
             return false, -1;
         }
-        
+
         #if OS == .WINDOWS {
             pid := process.job_handle;
         } else #if OS_IS_UNIX {
@@ -500,7 +500,7 @@ main :: () {
     }
     platform.poll_process = (process_handle: Editor.Process_Handle) -> found: bool, Editor.Process_Status, exit_code: s64, stdout: /* context.allocator */ string, /* context.allocator */ stderr: string {
         ProfileZone("platform_poll_process");
-        
+
         bucket_index := cast,no_check(u32, process_handle >> 32);
         slot_index   := cast,no_check(s32, process_handle);
         locator      := Bucket_Locator.{ bucket_index, slot_index };
@@ -509,7 +509,7 @@ main :: () {
         if !process {
             return false, .RUNNING, -1, "", "";
         }
-        
+
         #if OS == .WINDOWS {
             pid := process.job_handle;
         } else #if OS_IS_UNIX {
@@ -518,36 +518,36 @@ main :: () {
 
         output_builder: String_Builder;
         error_builder:  String_Builder;
-        
+
         output_builder.allocator = temp;
         error_builder.allocator  = temp;
-        
+
         while true {
             output_buffer := ensure_contiguous_space_and_return_available_range(*output_builder);
             error_buffer  := ensure_contiguous_space_and_return_available_range(*error_builder);
             success, output_bytes, error_bytes := Process.read_from_process(process, output_buffer, error_buffer, 0);
-            
-            
+
+
             if output_bytes  advance_through_ensured_space(*output_builder, output_bytes);
             if error_bytes   advance_through_ensured_space(*error_builder, error_bytes);
-            
+
             if !success {
                 log_error("Could not read output of process %", pid);
                 Process.kill_process(process);
-                
+
                 return true, .EXITED, -1, builder_to_string(*output_builder), builder_to_string(*error_builder); // context.allocator
             }
-            
+
             if process.output.eof && process.error.eof {
                 success=, process_result := Process.get_process_result(process, -1);
                 if !success {
                     error_code, error_string := System.get_error_value_and_string();
                     log_error("Could not get process result for process %: % %", pid, error_code, error_string);
                     Process.kill_process(process);
-                    
+
                     return true, .EXITED, -1, builder_to_string(*output_builder), builder_to_string(*error_builder); // context.allocator
                 }
-                
+
                 process_status: Editor.Process_Status;
                 exit_code: s32 = -1;
                 if process_result.type == {
@@ -564,24 +564,24 @@ main :: () {
                         log("Process % signaled", pid);
                     }
                 }
-                
+
                 if process_result.type != .STILL_RUNNING {
                     bucket_array_remove(*platform_state.processes, locator);
                 }
-                
+
                 return true, process_status, exit_code, builder_to_string(*output_builder), builder_to_string(*error_builder); // context.allocator
             }
-        
+
             if output_bytes == 0 && error_bytes == 0 {
                 break;
             }
-        }        
-        
+        }
+
         return true, .RUNNING, -1, builder_to_string(*output_builder), builder_to_string(*error_builder); // context.allocator
     }
     platform.kill_process = (process_handle: Editor.Process_Handle) {
         ProfileZone("platform_kill_process");
-        
+
         bucket_index := cast,no_check(u32, process_handle >> 32);
         slot_index   := cast,no_check(s32, process_handle);
         locator      := Bucket_Locator.{ bucket_index, slot_index };
@@ -590,15 +590,15 @@ main :: () {
         if !process {
             return;
         }
-        
+
         #if OS == .WINDOWS {
             pid := process.job_handle;
         } else #if OS_IS_UNIX {
             pid := process.pid;
         }
-        
+
         log("Killing process %", pid);
-        
+
         Process.kill_process(process);
     }
 
@@ -890,18 +890,16 @@ main :: () {
 
         return true;
     }
-    
+
     _, _, window_width, window_height := Window.get_dimensions(window, right_handed = false);
-    
+
     renderer: Editor.Renderer;
     renderer_update: (window_width: s32, window_height: s32);
     renderer_initialized := false;
     {
-        // nocheckin on macos it takes about ~250 milliseconds to initialize the Vulkan renderer...
-        // how much does it take elsewhere? Is this because of MoltenVK? For comparison, Simp takes ~30 milliseconds.
         #if OS == .WINDOWS || OS == .LINUX || OS == .MACOS && ENABLE_VULKAN_ON_MACOS {
             log("Initializing Vulkan renderer");
-            
+
             vulkan_arena_procs: Arena_Procs;
             vulkan_arena_procs.page_size    = platform.page_size;
             vulkan_arena_procs.mem_reserve  = platform.mem_reserve;
@@ -909,7 +907,7 @@ main :: () {
             vulkan_arena_procs.mem_commit   = platform.mem_commit;
             vulkan_arena_procs.mem_decommit = platform.mem_decommit;
             vulkan_arena := arena_new(vulkan_arena_procs);
-            
+
             renderer_initialized = renderer_vulkan_init(window, window_width, window_height, vulkan_arena);
             if renderer_initialized {
                 renderer_update                    = renderer_vulkan_update;
@@ -925,7 +923,7 @@ main :: () {
                 arena_deinit(vulkan_arena);
             }
         }
-        
+
         if !renderer_initialized {
             log("Initializing Simp renderer");
 
@@ -944,12 +942,12 @@ main :: () {
             }
         }
     }
-    
+
     if !renderer_initialized {
         log_error("Failed to initialize any renderer. Exiting.");
         exit(1);
     }
-    
+
     input: Editor.Input;
     input.data_path   = data_path;
     input.log_path    = log_path;
