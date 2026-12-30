@@ -1,7 +1,7 @@
 //
 // :ModifiedAppKitModule
 //
-// We needed to expose NSEvent.charactersByApplyingModifiers. To do this, we 
+// We needed to expose NSEvent.charactersByApplyingModifiers. To do this, we
 // needed to take in the entire Objective_C subtree, because you seemingly can't
 // override imports on a per-module basis, if the modules are nested, like the Objective_C
 // module tree is.
@@ -809,6 +809,12 @@ NSView :: struct {
         func(self, _sel.setWantsLayer_, yesno);
     }
 
+    setLayer :: (self: id, layer: id) {
+        func: (*void, Selector, id) -> void #c_call;
+        func = xx objc_msgSend;
+        func(self, _sel.setLayer_, layer);
+    }
+
     frame :: (self: id) -> NSRect {
         func: (*void, Selector) -> NSRect #c_call;
         func = xx objc_msgSend_stret;
@@ -1350,6 +1356,7 @@ _sel: struct #type_info_no_size_complaint {
     makeFirstResponder_: Selector;
     addSubview_: Selector;
     setWantsLayer_: Selector;
+    setLayer_: Selector;
     flushBuffer: Selector;
     setView_: Selector;
     initWithFormat_shareContext_: Selector;
@@ -1489,4 +1496,3 @@ Cocoa  :: #library,system "Cocoa";
 AppKit :: #library,system,link_always "AppKit";
 
 #load "CoreGraphics.jai";
-
