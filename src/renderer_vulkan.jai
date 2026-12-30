@@ -318,6 +318,13 @@ renderer_vulkan_init :: (window: Window_Type, window_width: s32, window_height: 
                               *vertex_buffer, *vertex_buffer_allocation, *vertex_buffer_allocation_info));
 
         vertex_buffers[it] = { vertex_buffer, vertex_buffer_allocation, vertex_buffer_allocation_info };
+
+        // nocheckin Apparently it is okay to write to a persistently mapped vertex buffer, because
+        // queuesubmit acts as a barrier. But... can this be slow? Should we fall back to a staging buffer
+        // in some situations, e.g. if there is no BAR/ReBAR or UMA? Can we detect this situation?
+        
+        // nocheckin maybe Shader_Data should be a push_constant? It's just a matrix + texture index,
+        // and we could shrink the matrix.
         
         shader_data_buffer_size := size_of(Shader_Data);
         
