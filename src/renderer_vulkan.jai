@@ -295,7 +295,8 @@ renderer_vulkan_init :: (window: Window_Type, window_width: s32, window_height: 
         check(vkCreateImageView(device, *image_view_create_info, null, *swapchain_image_views[it]));
     }
 
-    vertex_buffers: [MAX_FRAMES_IN_FLIGHT] Vertex_Buffer_Data;
+    shader_data_buffers: [MAX_FRAMES_IN_FLIGHT] Shader_Data_Buffer;
+    vertex_buffers:      [MAX_FRAMES_IN_FLIGHT] Vertex_Buffer;
 
     for 0..MAX_FRAMES_IN_FLIGHT - 1 {
         vertex_buffer_size := size_of(Vertex) * MAX_VERTICES;
@@ -317,9 +318,15 @@ renderer_vulkan_init :: (window: Window_Type, window_width: s32, window_height: 
                               *vertex_buffer, *vertex_buffer_allocation, *vertex_buffer_allocation_info));
 
         vertex_buffers[it] = { vertex_buffer, vertex_buffer_allocation, vertex_buffer_allocation_info };
-    }
+        
+        shader_data_buffer_size := size_of(Shader_Data);
+        
+        shader_data_buffer_create_info: VkBufferCreateInfo;
+        shader_data_buffer_create_info.size  = cast(u64, shader_data_buffer_size);
+        shader_data_buffer_create_info.usage = .VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT;
 
-    // nocheckin create vertex buffer!
+        // nocheckin continue here
+    }
 
     renderer_state.arena  = arena;
     renderer_state.window = window;
@@ -336,9 +343,11 @@ renderer_vulkan_init :: (window: Window_Type, window_width: s32, window_height: 
     renderer_state.swapchain              = swapchain;
     renderer_state.swapchain_images       = swapchain_images;
     renderer_state.swapchain_image_views  = swapchain_image_views;
+    renderer_state.swapchain_extent       = swapchain_extent;
     renderer_state.swapchain_out_of_date  = false;
 
-    renderer_state.vertex_buffers = vertex_buffers;
+    renderer_state.shader_data_buffers = shader_data_buffers;
+    renderer_state.vertex_buffers      = vertex_buffers;
 
     // nocheckin cleanup everything we created if we fail.
 
@@ -414,21 +423,23 @@ Renderer_State :: struct {
     arena:  *Arena;
     window: *void;
 
-    instance:            VkInstance;
-    physical_device:     VkPhysicalDevice;
+    instance:        VkInstance;
+    physical_device: VkPhysicalDevice;
 
-    device:            VkDevice;
-    queue:             VkQueue;
-    allocator:         VmaAllocator;
-    surface:           VkSurfaceKHR;
+    device:    VkDevice;
+    queue:     VkQueue;
+    allocator: VmaAllocator;
+    surface:   VkSurfaceKHR;
 
     swapchain_image_format: VkFormat;
     swapchain:              VkSwapchainKHR;
     swapchain_images:       [..] VkImage;
     swapchain_image_views:  [..] VkImageView;
+    swapchain_extent:       VkExtent2D;
     swapchain_out_of_date:  bool;
 
-    vertex_buffers: [MAX_FRAMES_IN_FLIGHT] Vertex_Buffer_Data;
+    shader_data_buffers: [MAX_FRAMES_IN_FLIGHT] Shader_Data_Buffer;
+    vertex_buffers:      [MAX_FRAMES_IN_FLIGHT] Vertex_Buffer;
 
     color_pipeline:         VkPipeline;
     text_pipeline:          VkPipeline;
@@ -437,12 +448,22 @@ Renderer_State :: struct {
     textures: Table(Editor.Texture_ID, Texture_Data); // We currently aren't careful about allocating textures, but there aren't many. :Malloc
 }
 
+Shader_Data :: struct {
+    projection_matrix: Matrix4;
+}
+
+Shader_Data_Buffer :: struct {
+    buffer: VkBuffer;
+    allocation: VmaAllocation;
+    allocation_info: VmaAllocationInfo;
+}
+
 Vertex :: struct {
     position:   Vector2;
     tex_coords: Vector2;
 }
 
-Vertex_Buffer_Data :: struct {
+Vertex_Buffer :: struct {
     buffer: VkBuffer;
     allocation: VmaAllocation;
     allocation_info: VmaAllocationInfo;

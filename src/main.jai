@@ -185,6 +185,8 @@ Editor         :: #import,file "editor/editor.jai"()(VERSION_MAJOR, VERSION_MINO
 
 U32_MAX :: Math.U32_MAX;
 floor   :: Math.floor;
+Matrix4 :: Math.Matrix4;
+
 Vector2 :: Editor.Vector2;
 Vector4 :: Editor.Vector4;
 IRect   :: Editor.IRect;
