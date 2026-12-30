@@ -3,14 +3,27 @@ renderer_vulkan_init :: (window: Window_Type, window_width: s32, window_height: 
         vulkan_library := LoadLibraryA("vulkan-1.dll");
         if !vulkan_library {
             log_error("Could not load Vulkan dynamic library");
-            exit(1);
+            return false;
         }
         
         vulkan_load_global_functions(vulkan_library, GetProcAddress);
+    } else #if OS == .MACOS {
+        // This is for development only! We are not shipping MoltenVK/KosmicKrisp with the editor.
+        vulkan_library := dlopen("libvulkan.1.dylib", RTLD_NOW | RTLD_LOCAL);
+        if !vulkan_library {
+            log("Falling back to VulkanSDK Vulkan dynamic library");
+            vulkan_library = dlopen("/usr/local/lib/libvulkan.1.dylib", RTLD_NOW | RTLD_LOCAL);
+        }
+        
+        if !vulkan_library {
+            log_error("Could not load Vulkan dynamic library");
+            return false;
+        }
+
+        vulkan_load_global_functions(vulkan_library, dlsym);
     } else {
         #assert false "Unsupported OS";
     }
-    
     
     APPLICATION_NAME :: "editor";
     
@@ -30,6 +43,11 @@ renderer_vulkan_init :: (window: Window_Type, window_width: s32, window_height: 
     #if OS == .WINDOWS {
         array_add(*instance_extensions, VK_KHR_SURFACE_EXTENSION_NAME);
         array_add(*instance_extensions, VK_KHR_WIN32_SURFACE_EXTENSION_NAME);
+    } else #if OS == .MACOS {
+        array_add(*instance_extensions, VK_KHR_SURFACE_EXTENSION_NAME);
+        array_add(*instance_extensions, VK_EXT_METAL_SURFACE_EXTENSION_NAME);
+        // TODO(jt): @Cleanup Remove to see only the KosmicKrisp driver.
+        array_add(*instance_extensions, VK_KHR_PORTABILITY_ENUMERATION_EXTENSION_NAME);
     } else {
         #assert false "Unsupported OS";
     }
@@ -127,9 +145,11 @@ renderer_vulkan_init :: (window: Window_Type, window_width: s32, window_height: 
     
     #if OS == .WINDOWS {
         if !vkGetPhysicalDeviceWin32PresentationSupportKHR(physical_device, queue_family_index) {
-            log_error("Graphics queue can't present. Exiting.");
+            log_error("Graphics queue can't present");
             return false;
         }
+    } else #if OS == .MACOS {
+        // See vkGetPhysicalDeviceSurfaceSupportKHR.        
     } else {
         #assert false "Unsupported OS";
     }
@@ -202,6 +222,28 @@ renderer_vulkan_init :: (window: Window_Type, window_width: s32, window_height: 
         check(vkCreateWin32SurfaceKHR(instance, *surface_create_info, null, *surface));
 
         log("Created surface from HWND");
+    } else #if OS == .MACOS {
+        log("Creating surface from Metal");
+
+        init_metal();
+        init_additional_metal_selectors();
+
+        metal_device := MTLCreateSystemDefaultDevice();
+        metal_layer  := objc_init(objc_alloc(CAMetalLayer));
+        CAMetalLayer.setDevice(metal_layer, cast(*MTLDevice, metal_device));
+        CAMetalLayer.setPixelFormat(metal_layer, MTLPixelFormatRGBA8Unorm); // nocheckin srgb?
+        CAMetalLayer.setFramebufferOnly(metal_layer, YES);
+        CALayer_setContentsScale(metal_layer, NSWindow.backingScaleFactor(window));
+
+        view := window.contentView(window);
+        NSView.setLayer(view, cast(*NSObject, metal_layer));
+
+        surface_create_info: VkMetalSurfaceCreateInfoEXT;
+        surface_create_info.pLayer = metal_layer;
+
+        check(vkCreateMetalSurfaceEXT(instance, *surface_create_info, null, *surface));
+
+        log("Created surface from Metal");
     } else {
         #assert false, "Unsupported OS";
     }
@@ -311,7 +353,30 @@ renderer_vulkan_draw :: (render_commands: [] Editor.Render_Command) {
 #scope_file
 
 #import "Window_Type";
-#import "Vulkan";
+
+#if OS == .WINDOWS {
+    #import "Vulkan";
+} else #if OS == .MACOS {
+    using,except(CAMetalLayer) Vulkan :: #import "Vulkan";
+    #import "Metal";
+
+    // TODO(jt): @Cleanup modules are missing CALayer.setContentsScale, so we define it ourselves.
+    CALayer_setContentsScale :: (self: *CAMetalLayer, contentsScale: CGFloat) {
+        _func: (obj: *void, selector: *void, contentsScale: CGFloat) #c_call;
+        _func = xx objc_msgSend;
+        _func(self, __additional_metal_selectors.setContentsScale_, contentsScale);
+    }
+
+    Additional_Metal_Selectors :: struct {
+        setContentsScale_: *void;
+    }
+
+    __additional_metal_selectors: Additional_Metal_Selectors;
+
+    init_additional_metal_selectors :: () {
+        init_objective_c_selector_struct(*__additional_metal_selectors);
+    }
+}
 
 MAX_VERTICES :: 1 << 20;
 

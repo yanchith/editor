@@ -149,7 +149,7 @@ main                              C:\Users\yanchith\workspace\editor\src\main.ja
     #import "POSIX";
     #import "macOS";
 
-    // :ModifiedAppKitModule
+    // :ModifiedAppKitModule nocheckin update comment
     //
     // We needed to expose some additional things from AppKit. For this, we had to copy
     // the entirety of the Objective_C module tree locally.
@@ -932,11 +932,8 @@ main :: () {
         }
     } else #if OS == .MACOS {
         {
-            success = renderer_simp_init(window);
+            success := renderer_simp_init(window);
             if success {
-                log_error("Failed to init Simp (GL) renderer. Exiting.");
-                exit(1);
-            } else {
                 renderer_update                    = renderer_simp_update;
                 renderer.create_texture_r8unorm    = renderer_simp_create_texture_r8unorm;
                 renderer.create_texture_rgba8unorm = renderer_simp_create_texture_rgba8unorm;
@@ -945,6 +942,9 @@ main :: () {
                 renderer.begin_frame               = renderer_simp_begin_frame;
                 renderer.submit_frame              = renderer_simp_submit_frame;
                 renderer.draw                      = renderer_simp_draw;
+            } else {
+                log_error("Failed to init Simp (GL) renderer. Exiting.");
+                exit(1);
             }
         }
     }
