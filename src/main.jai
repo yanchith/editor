@@ -190,7 +190,10 @@ Vector4 :: Editor.Vector4;
 IRect   :: Editor.IRect;
 
 // TODO(jt): Metal Renderer for macOS.
-#load "renderer_vulkan.jai";
+#if OS == .WINDOWS || OS == .LINUX || OS ==.MACOS && ENABLE_VULKAN_ON_MACOS {
+    #load "renderer_vulkan.jai";
+}
+
 #load "renderer_simp.jai";
 #load "logger.jai";
 #load "editor/assert.jai";
@@ -894,7 +897,9 @@ main :: () {
     renderer_update: (window_width: s32, window_height: s32);
     renderer_initialized := false;
     {
-        if OS == .WINDOWS || OS == .LINUX || OS == .MACOS && ENABLE_VULKAN_ON_MACOS {
+        // nocheckin on macos it takes about ~250 milliseconds to initialize the Vulkan renderer...
+        // how much does it take elsewhere? Is this because of MoltenVK? For comparison, Simp takes ~30 milliseconds.
+        #if OS == .WINDOWS || OS == .LINUX || OS == .MACOS && ENABLE_VULKAN_ON_MACOS {
             log("Initializing Vulkan renderer");
             
             vulkan_arena_procs: Arena_Procs;
@@ -906,22 +911,22 @@ main :: () {
             vulkan_arena := arena_new(vulkan_arena_procs);
             
             renderer_initialized = renderer_vulkan_init(window, window_width, window_height, vulkan_arena);
-            if !renderer_initialized {
+            if renderer_initialized {
+                renderer_update                    = renderer_vulkan_update;
+                renderer.create_texture_r8unorm    = renderer_vulkan_create_texture_r8unorm;
+                renderer.create_texture_rgba8unorm = renderer_vulkan_create_texture_rgba8unorm;
+                renderer.update_texture_r8unorm    = renderer_vulkan_update_texture_r8unorm;
+                renderer.update_texture_rgba8unorm = renderer_vulkan_update_texture_rgba8unorm;
+                renderer.begin_frame               = renderer_vulkan_begin_frame;
+                renderer.submit_frame              = renderer_vulkan_submit_frame;
+                renderer.draw                      = renderer_vulkan_draw;
+            } else {
                 log_error("Failed to initialize Vulkan renderer");
                 arena_deinit(vulkan_arena);
             }
         }
         
-        if renderer_initialized {
-            renderer_update                    = renderer_vulkan_update;
-            renderer.create_texture_r8unorm    = renderer_vulkan_create_texture_r8unorm;
-            renderer.create_texture_rgba8unorm = renderer_vulkan_create_texture_rgba8unorm;
-            renderer.update_texture_r8unorm    = renderer_vulkan_update_texture_r8unorm;
-            renderer.update_texture_rgba8unorm = renderer_vulkan_update_texture_rgba8unorm;
-            renderer.begin_frame               = renderer_vulkan_begin_frame;
-            renderer.submit_frame              = renderer_vulkan_submit_frame;
-            renderer.draw                      = renderer_vulkan_draw;
-        } else {
+        if !renderer_initialized {
             log("Initializing Simp renderer");
 
             renderer_initialized = renderer_simp_init(window);
@@ -934,6 +939,8 @@ main :: () {
                 renderer.begin_frame               = renderer_simp_begin_frame;
                 renderer.submit_frame              = renderer_simp_submit_frame;
                 renderer.draw                      = renderer_simp_draw;
+            } else {
+                log_error("Failed to initialize Simp renderer");
             }
         }
     }
