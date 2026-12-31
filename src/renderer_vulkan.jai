@@ -551,7 +551,7 @@ renderer_vulkan_init :: (window: Window_Type, window_width: s32, window_height: 
     renderer_state.texture_descriptor_set = texture_descriptor_set;
     renderer_state.textures.allocator     = arena_allocator(arena);
 
-    // nocheckin cleanup everything we created if we fail.
+    // nocheckin cleanup everything we created if we fail, unless there is a fallback renderer?
 
     return false; // nocheckin
 }
@@ -697,7 +697,7 @@ offset_of :: ($T: Type, $member: string) -> u32 {
 }
 
 load_spirv :: (name: string) -> success: bool, /* context.allocator */ [] u32 {
-    // nocheckin data path
+    // nocheckin data path... or consider putting the shaders in the executable
     path := tprint("src/renderer_vulkan_shaders/%.spv", name);
     shader_bytes, success := File.read_entire_file(path);
     if !success {

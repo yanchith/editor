@@ -898,10 +898,13 @@ main :: () {
     renderer: Editor.Renderer;
     renderer_update: (window_width: s32, window_height: s32);
     renderer_initialized := false;
-    {
-        #if OS == .WINDOWS || OS == .LINUX || OS == .MACOS && ENABLE_VULKAN_ON_MACOS {
-            log("Initializing Vulkan renderer");
 
+    // TODO(jt): It is nice that we have the Simp fallback renderer, but can we makeVulkan/Metal renderers fail fast(er),
+    // so they don't steal startup time if they are going to fail anyway? Vulkan seems to take its sweet time to initialize.
+    #if OS == .WINDOWS || OS == .LINUX || OS == .MACOS && ENABLE_VULKAN_ON_MACOS {
+        if !renderer_initialized {
+            log("Initializing Vulkan renderer");
+            
             vulkan_arena_procs: Arena_Procs;
             vulkan_arena_procs.page_size    = platform.page_size;
             vulkan_arena_procs.mem_reserve  = platform.mem_reserve;
@@ -909,7 +912,7 @@ main :: () {
             vulkan_arena_procs.mem_commit   = platform.mem_commit;
             vulkan_arena_procs.mem_decommit = platform.mem_decommit;
             vulkan_arena := arena_new(vulkan_arena_procs);
-
+            
             renderer_initialized = renderer_vulkan_init(window, window_width, window_height, vulkan_arena);
             if renderer_initialized {
                 renderer_update                    = renderer_vulkan_update;
@@ -925,26 +928,26 @@ main :: () {
                 arena_deinit(vulkan_arena);
             }
         }
-
-        if !renderer_initialized {
-            log("Initializing Simp renderer");
-
-            renderer_initialized = renderer_simp_init(window);
-            if renderer_initialized {
-                renderer_update                    = renderer_simp_update;
-                renderer.create_texture_r8unorm    = renderer_simp_create_texture_r8unorm;
-                renderer.create_texture_rgba8unorm = renderer_simp_create_texture_rgba8unorm;
-                renderer.update_texture_r8unorm    = renderer_simp_update_texture_r8unorm;
-                renderer.update_texture_rgba8unorm = renderer_simp_update_texture_rgba8unorm;
-                renderer.begin_frame               = renderer_simp_begin_frame;
-                renderer.submit_frame              = renderer_simp_submit_frame;
-                renderer.draw                      = renderer_simp_draw;
-            } else {
-                log_error("Failed to initialize Simp renderer");
-            }
+    }
+    
+    if !renderer_initialized {
+        log("Initializing Simp renderer");
+        
+        renderer_initialized = renderer_simp_init(window);
+        if renderer_initialized {
+            renderer_update                    = renderer_simp_update;
+            renderer.create_texture_r8unorm    = renderer_simp_create_texture_r8unorm;
+            renderer.create_texture_rgba8unorm = renderer_simp_create_texture_rgba8unorm;
+            renderer.update_texture_r8unorm    = renderer_simp_update_texture_r8unorm;
+            renderer.update_texture_rgba8unorm = renderer_simp_update_texture_rgba8unorm;
+            renderer.begin_frame               = renderer_simp_begin_frame;
+            renderer.submit_frame              = renderer_simp_submit_frame;
+            renderer.draw                      = renderer_simp_draw;
+        } else {
+            log_error("Failed to initialize Simp renderer");
         }
     }
-
+    
     if !renderer_initialized {
         log_error("Failed to initialize any renderer. Exiting.");
         exit(1);
