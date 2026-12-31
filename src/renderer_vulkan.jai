@@ -59,7 +59,8 @@ renderer_vulkan_init :: (window: Window_Type, window_width: s32, window_height: 
     instance_create_info.enabledExtensionCount   = cast(u32, instance_extensions.count);
     instance_create_info.ppEnabledExtensionNames = instance_extensions.data;
 
-    // nocheckin this call takes 150ms on macOS. Is it because of MoltenVK? How expensive is it elsewhere?
+    // TODO(jt): vkCreateInstance takes ~100 milliseconds on Windows/NVIDIA and ~150 milliseconds on macOS.
+    // Can we do something about that?
     instance: VkInstance;
     check(vkCreateInstance(*instance_create_info, null, *instance));
 
@@ -167,7 +168,7 @@ renderer_vulkan_init :: (window: Window_Type, window_width: s32, window_height: 
     array_add(*device_extensions, VK_KHR_SWAPCHAIN_EXTENSION_NAME);
 
     enabled_vk10_features: VkPhysicalDeviceFeatures;
-    enabled_vk10_features.samplerAnisotropy = VK_TRUE; // nocheckin do we actually need this for 2D?
+    enabled_vk10_features.dualSrcBlend      = VK_TRUE; // For subpixel text rendering.
 
     enabled_vk12_features: VkPhysicalDeviceVulkan12Features;
     enabled_vk12_features.descriptorIndexing                        = VK_TRUE;
@@ -189,6 +190,7 @@ renderer_vulkan_init :: (window: Window_Type, window_width: s32, window_height: 
     device_create_info.ppEnabledExtensionNames = device_extensions.data;
     device_create_info.pEnabledFeatures        = *enabled_vk10_features;
 
+    // TODO(jt): vkCreateDevice takes ~50 milliseconds on Windows/NVIDIA. Can we do something about that?
     device: VkDevice;
     check(vkCreateDevice(physical_device, *device_create_info, null, *device));
 
