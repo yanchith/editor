@@ -271,7 +271,7 @@ renderer_vulkan_init :: (window: Window_Type, window_width: s32, window_height: 
     swapchain_create_info.imageUsage       = .VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT;
     swapchain_create_info.preTransform     = .VK_SURFACE_TRANSFORM_IDENTITY_BIT_KHR;
     swapchain_create_info.compositeAlpha   = .VK_COMPOSITE_ALPHA_OPAQUE_BIT_KHR;
-    swapchain_create_info.presentMode      = .VK_PRESENT_MODE_FIFO_KHR; // TODO(jt): Try for Mailbox.
+    swapchain_create_info.presentMode      = .VK_PRESENT_MODE_FIFO_KHR; // We rely on being blocked by presentation to throttle.
 
     swapchain: VkSwapchainKHR;
     check(vkCreateSwapchainKHR(device, *swapchain_create_info, null, *swapchain));
@@ -297,6 +297,8 @@ renderer_vulkan_init :: (window: Window_Type, window_width: s32, window_height: 
         check(vkCreateImageView(device, *image_view_create_info, null, *swapchain_image_views[it]));
     }
 
+    // TODO(jt): This should now all be possible with Timeline Semaphores?
+    // Try them after we make a working version to see if they simplify anything.
     fences:                    [MAX_FRAMES_IN_FLIGHT] VkFence;
     image_acquired_semaphores: [MAX_FRAMES_IN_FLIGHT] VkSemaphore;
     
