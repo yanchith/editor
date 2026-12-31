@@ -174,7 +174,7 @@ renderer_vulkan_init :: (window: Window_Type, window_width: s32, window_height: 
     enabled_vk12_features.shaderSampledImageArrayNonUniformIndexing = VK_TRUE;
     enabled_vk12_features.descriptorBindingVariableDescriptorCount  = VK_TRUE;
     enabled_vk12_features.runtimeDescriptorArray                    = VK_TRUE;
-    enabled_vk12_features.bufferDeviceAddress                       = VK_TRUE;
+    // enabled_vk12_features.bufferDeviceAddress                       = VK_TRUE; // Enable if we switch from push constants to BDA.
 
     enabled_vk13_features: VkPhysicalDeviceVulkan13Features;
     enabled_vk13_features.pNext            = *enabled_vk12_features;
@@ -295,44 +295,230 @@ renderer_vulkan_init :: (window: Window_Type, window_width: s32, window_height: 
         check(vkCreateImageView(device, *image_view_create_info, null, *swapchain_image_views[it]));
     }
 
-    shader_data_buffers: [MAX_FRAMES_IN_FLIGHT] Shader_Data_Buffer;
-    vertex_buffers:      [MAX_FRAMES_IN_FLIGHT] Vertex_Buffer;
+    fences:                    [MAX_FRAMES_IN_FLIGHT] VkFence;
+    image_acquired_semaphores: [MAX_FRAMES_IN_FLIGHT] VkSemaphore;
+    
+    fence_create_info: VkFenceCreateInfo;
+    fence_create_info.flags = .VK_FENCE_CREATE_SIGNALED_BIT;
+    semaphore_create_info: VkSemaphoreCreateInfo;
 
     for 0..MAX_FRAMES_IN_FLIGHT - 1 {
-        vertex_buffer_size := size_of(Vertex) * MAX_VERTICES;
+        check(vkCreateFence(device, *fence_create_info, null, *fences[it]));
+        check(vkCreateSemaphore(device, *semaphore_create_info, null, *image_acquired_semaphores[it]));
+    }
+    
+    render_complete_semaphores: [..] VkSemaphore;
+    render_complete_semaphores.allocator = arena_allocator(arena);
+    array_resize(*render_complete_semaphores, swapchain_image_count);
+    
+    for * render_complete_semaphores {
+        check(vkCreateSemaphore(device, *semaphore_create_info, null, it));
+    }
+    
+    rect_instance_buffers: [MAX_FRAMES_IN_FLIGHT] Instance_Buffer;
 
-        vertex_buffer_create_info: VkBufferCreateInfo;
-        vertex_buffer_create_info.size  = cast(u64, vertex_buffer_size);
-        vertex_buffer_create_info.usage = .VK_BUFFER_USAGE_VERTEX_BUFFER_BIT;
+    for 0..MAX_FRAMES_IN_FLIGHT - 1 {
+        rect_instance_buffer_size := size_of(Rect_Instance) * MAX_RECT_INSTANCES;
+
+        rect_instance_buffer_create_info: VkBufferCreateInfo;
+        rect_instance_buffer_create_info.size  = cast(u64, rect_instance_buffer_size);
+        rect_instance_buffer_create_info.usage = .VK_BUFFER_USAGE_VERTEX_BUFFER_BIT;
 
         // Note the absence of VMA_ALLOCATION_CREATE_HOST_ACCESS_ALLOW_TRANSFER_INSTEAD_BIT.
-        // We require the allocation to succeed for simplicity, implying it is small enough for BAR or having ReBAR enabled.
-        vertex_buffer_allocation_create_info: VmaAllocationCreateInfo;
-        vertex_buffer_allocation_create_info.flags = .VMA_ALLOCATION_CREATE_HOST_ACCESS_SEQUENTIAL_WRITE_BIT | .VMA_ALLOCATION_CREATE_MAPPED_BIT;
-        vertex_buffer_allocation_create_info.usage = .VMA_MEMORY_USAGE_AUTO;
+        // For now, we require the allocation to succeed for simplicity even if it is not device local.
+        // We could add a staging buffer fallback path here.
+        rect_instance_buffer_allocation_create_info: VmaAllocationCreateInfo;
+        rect_instance_buffer_allocation_create_info.flags = .VMA_ALLOCATION_CREATE_HOST_ACCESS_SEQUENTIAL_WRITE_BIT | .VMA_ALLOCATION_CREATE_MAPPED_BIT;
+        rect_instance_buffer_allocation_create_info.usage = .VMA_MEMORY_USAGE_AUTO;
 
-        vertex_buffer: VkBuffer;
-        vertex_buffer_allocation: VmaAllocation;
-        vertex_buffer_allocation_info: VmaAllocationInfo;
-        check(vmaCreateBuffer(allocator, *vertex_buffer_create_info, *vertex_buffer_allocation_create_info,
-                              *vertex_buffer, *vertex_buffer_allocation, *vertex_buffer_allocation_info));
+        rect_instance_buffer: VkBuffer;
+        rect_instance_buffer_allocation: VmaAllocation;
+        rect_instance_buffer_allocation_info: VmaAllocationInfo;
+        check(vmaCreateBuffer(allocator, *rect_instance_buffer_create_info, *rect_instance_buffer_allocation_create_info,
+                              *rect_instance_buffer, *rect_instance_buffer_allocation, *rect_instance_buffer_allocation_info));
 
-        vertex_buffers[it] = { vertex_buffer, vertex_buffer_allocation, vertex_buffer_allocation_info };
+        rect_instance_buffers[it] = { rect_instance_buffer, rect_instance_buffer_allocation, rect_instance_buffer_allocation_info };
+    }
 
-        // nocheckin Apparently it is okay to write to a persistently mapped vertex buffer, because
-        // queuesubmit acts as a barrier. But... can this be slow? Should we fall back to a staging buffer
-        // in some situations, e.g. if there is no BAR/ReBAR or UMA? Can we detect this situation?
+    command_pool_create_info: VkCommandPoolCreateInfo;
+    command_pool_create_info.flags            = .VK_COMMAND_POOL_CREATE_RESET_COMMAND_BUFFER_BIT;
+    command_pool_create_info.queueFamilyIndex = queue_family_index;
+
+    command_pool: VkCommandPool;
+    check(vkCreateCommandPool(device, *command_pool_create_info, null, *command_pool));
+    
+    command_buffers: [MAX_FRAMES_IN_FLIGHT] VkCommandBuffer;
+    
+    command_buffer_allocate_info: VkCommandBufferAllocateInfo;
+    command_buffer_allocate_info.commandPool        = command_pool;
+    command_buffer_allocate_info.commandBufferCount = MAX_FRAMES_IN_FLIGHT;
+
+    check(vkAllocateCommandBuffers(device, *command_buffer_allocate_info, command_buffers.data));
+    
+    texture_descriptor_flags := VkDescriptorBindingFlags.VK_DESCRIPTOR_BINDING_VARIABLE_DESCRIPTOR_COUNT_BIT;
+    texture_descriptor_set_layout_binding_flags_create_info: VkDescriptorSetLayoutBindingFlagsCreateInfo;
+    texture_descriptor_set_layout_binding_flags_create_info.bindingCount = 1;
+    texture_descriptor_set_layout_binding_flags_create_info.pBindingFlags = *texture_descriptor_flags;
+    
+    texture_descriptor_set_layout_binding: VkDescriptorSetLayoutBinding;
+    texture_descriptor_set_layout_binding.descriptorType  = .VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+    texture_descriptor_set_layout_binding.descriptorCount = MAX_TEXTURES;
+    texture_descriptor_set_layout_binding.stageFlags      = .VK_SHADER_STAGE_FRAGMENT_BIT;
+    
+    texture_descriptor_set_layout_create_info: VkDescriptorSetLayoutCreateInfo;
+    texture_descriptor_set_layout_create_info.pNext        = *texture_descriptor_set_layout_binding_flags_create_info;
+    texture_descriptor_set_layout_create_info.bindingCount = 1;
+    texture_descriptor_set_layout_create_info.pBindings    = *texture_descriptor_set_layout_binding;
+    
+    texture_descriptor_set_layout: VkDescriptorSetLayout;
+    check(vkCreateDescriptorSetLayout(device, *texture_descriptor_set_layout_create_info, null, *texture_descriptor_set_layout));
+    
+    texture_descriptor_pool_size: VkDescriptorPoolSize;
+    texture_descriptor_pool_size.type            = .VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+    texture_descriptor_pool_size.descriptorCount = MAX_TEXTURES;
+    
+    texture_descriptor_pool_create_info: VkDescriptorPoolCreateInfo;
+    texture_descriptor_pool_create_info.maxSets       = 1;
+    texture_descriptor_pool_create_info.poolSizeCount = 1;
+    texture_descriptor_pool_create_info.pPoolSizes    = *texture_descriptor_pool_size;
+    
+    texture_descriptor_pool: VkDescriptorPool;
+    check(vkCreateDescriptorPool(device, *texture_descriptor_pool_create_info, null, *texture_descriptor_pool));
+    
+    texture_descriptor_set_variable_descriptor_count := cast(u32, MAX_TEXTURES);
+    texture_descriptor_set_variable_descriptor_count_allocate_info: VkDescriptorSetVariableDescriptorCountAllocateInfo;
+    texture_descriptor_set_variable_descriptor_count_allocate_info.descriptorSetCount = 1;
+    texture_descriptor_set_variable_descriptor_count_allocate_info.pDescriptorCounts  = *texture_descriptor_set_variable_descriptor_count;
+
+    texture_descriptor_set_allocate_info: VkDescriptorSetAllocateInfo;
+    texture_descriptor_set_allocate_info.pNext              = *texture_descriptor_set_variable_descriptor_count_allocate_info;
+    texture_descriptor_set_allocate_info.descriptorPool     = texture_descriptor_pool;
+    texture_descriptor_set_allocate_info.descriptorSetCount = 1;
+    texture_descriptor_set_allocate_info.pSetLayouts        = *texture_descriptor_set_layout;
+
+    texture_descriptor_set: VkDescriptorSet;
+    check(vkAllocateDescriptorSets(device, *texture_descriptor_set_allocate_info, *texture_descriptor_set));
+
+    /* nocheckin do this write when we create a new texture?
+    
+    texture_descriptor_set_write: VkWriteDescriptorSet;
+    texture_descriptor_set_write.dstSet          = texture_descriptor_set;
+    texture_descriptor_set_write.dstBinding      = 0;
+    texture_descriptor_set_write.descriptorCount = cast(u32, texture_descriptors.count);
+    texture_descriptor_set_write.descriptorType  = .VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+    texture_descriptor_set_write.pImageInfo      = texture_descriptors.data;
+    */
+    
+    color_pipeline_layout: VkPipelineLayout;
+    color_pipeline: VkPipeline;
+    {
+        success: bool;
+        success=, vs_spirv := load_spirv("color.vert",, temp);
+        if !success {
+            return false;
+        }
         
-        // nocheckin maybe Shader_Data should be a push_constant? It's just a matrix + texture index,
-        // and we could shrink the matrix.
+        success=, fs_spirv := load_spirv("color.frag",, temp);
+        if !success {
+            return false;
+        }
         
-        shader_data_buffer_size := size_of(Shader_Data);
-        
-        shader_data_buffer_create_info: VkBufferCreateInfo;
-        shader_data_buffer_create_info.size  = cast(u64, shader_data_buffer_size);
-        shader_data_buffer_create_info.usage = .VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT;
+        vs_module_create_info: VkShaderModuleCreateInfo;
+        vs_module_create_info.codeSize = cast(u64, vs_spirv.count * size_of(u32));
+        vs_module_create_info.pCode    = vs_spirv.data;
 
-        // nocheckin continue here
+        vs_module: VkShaderModule;
+        check(vkCreateShaderModule(device, *vs_module_create_info, null, *vs_module));
+
+        fs_module_create_info: VkShaderModuleCreateInfo;
+        fs_module_create_info.codeSize = cast(u64, fs_spirv.count * size_of(u32));
+        fs_module_create_info.pCode    = fs_spirv.data;
+
+        fs_module: VkShaderModule;
+        check(vkCreateShaderModule(device, *fs_module_create_info, null, *fs_module));
+        
+        push_constant_range: VkPushConstantRange;
+        push_constant_range.stageFlags = .VK_SHADER_STAGE_VERTEX_BIT;
+        push_constant_range.size       = size_of(Push_Constants);
+
+        pipeline_layout_create_info: VkPipelineLayoutCreateInfo;
+        pipeline_layout_create_info.setLayoutCount         = 1;
+        pipeline_layout_create_info.pSetLayouts            = *texture_descriptor_set_layout;
+        pipeline_layout_create_info.pushConstantRangeCount = 1;
+        pipeline_layout_create_info.pPushConstantRanges    = *push_constant_range;
+
+        check(vkCreatePipelineLayout(device, *pipeline_layout_create_info, null, *color_pipeline_layout));
+        
+        vertex_binding: VkVertexInputBindingDescription;
+        vertex_binding.binding   = 0;
+        vertex_binding.stride    = size_of(Rect_Instance);
+        vertex_binding.inputRate = .VK_VERTEX_INPUT_RATE_INSTANCE;
+        
+        vertex_attributes: [3] VkVertexInputAttributeDescription = [
+            { location = 0, binding = 0, format = .VK_FORMAT_R32G32B32A32_SFLOAT, offset = offset_of(Rect_Instance, "rect") },
+            { location = 1, binding = 0, format = .VK_FORMAT_R32G32B32A32_SFLOAT, offset = offset_of(Rect_Instance, "texture_rect") },
+            { location = 2, binding = 0, format = .VK_FORMAT_R32G32B32A32_SFLOAT, offset = offset_of(Rect_Instance, "color") },
+        ];
+        
+        vertex_input_state: VkPipelineVertexInputStateCreateInfo;
+        vertex_input_state.vertexBindingDescriptionCount   = 1;
+        vertex_input_state.pVertexBindingDescriptions      = *vertex_binding;
+        vertex_input_state.vertexAttributeDescriptionCount = cast(u32, vertex_attributes.count);
+        vertex_input_state.pVertexAttributeDescriptions    = vertex_attributes.data;
+
+        input_assembly_state: VkPipelineInputAssemblyStateCreateInfo;
+        input_assembly_state.topology = .VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST;
+
+        shader_stages: [2] VkPipelineShaderStageCreateInfo = [
+            { stage = .VK_SHADER_STAGE_VERTEX_BIT,   module = vs_module, pName = "main" },
+            { stage = .VK_SHADER_STAGE_FRAGMENT_BIT, module = fs_module, pName = "main" },
+        ];
+
+        viewport_state: VkPipelineViewportStateCreateInfo;
+        viewport_state.viewportCount = 1;
+        viewport_state.scissorCount  = 1;
+
+        dynamic_states: [2] VkDynamicState = [
+            .VK_DYNAMIC_STATE_VIEWPORT,
+            .VK_DYNAMIC_STATE_SCISSOR,
+        ];
+        
+        dynamic_state: VkPipelineDynamicStateCreateInfo;
+        dynamic_state.dynamicStateCount = cast(u32, dynamic_states.count);
+        dynamic_state.pDynamicStates = dynamic_states.data;
+        
+        rendering_create_info: VkPipelineRenderingCreateInfo;
+        rendering_create_info.colorAttachmentCount    = 1;
+        rendering_create_info.pColorAttachmentFormats = *swapchain_image_format;
+
+        // nocheckin alpha blending
+        color_blend_attachment_state: VkPipelineColorBlendAttachmentState;
+        color_blend_attachment_state.colorWriteMask = 0xF;
+        
+        color_blend_state: VkPipelineColorBlendStateCreateInfo;
+        color_blend_state.attachmentCount = 1;
+        color_blend_state.pAttachments = *color_blend_attachment_state;
+
+        rasterization_state: VkPipelineRasterizationStateCreateInfo;
+        rasterization_state.lineWidth = 1.0;
+
+        multisample_state: VkPipelineMultisampleStateCreateInfo;
+        multisample_state.rasterizationSamples = .VK_SAMPLE_COUNT_1_BIT;
+
+        graphics_pipeline_create_info: VkGraphicsPipelineCreateInfo;
+        graphics_pipeline_create_info.pNext               = *rendering_create_info;
+        graphics_pipeline_create_info.stageCount          = 2;
+        graphics_pipeline_create_info.pStages             = shader_stages.data;
+        graphics_pipeline_create_info.pVertexInputState   = *vertex_input_state;
+        graphics_pipeline_create_info.pInputAssemblyState = *input_assembly_state;
+        graphics_pipeline_create_info.pViewportState      = *viewport_state;
+        graphics_pipeline_create_info.pRasterizationState = *rasterization_state;
+        graphics_pipeline_create_info.pMultisampleState   = *multisample_state;
+        graphics_pipeline_create_info.pColorBlendState    = *color_blend_state;
+        graphics_pipeline_create_info.pDynamicState       = *dynamic_state;
+        graphics_pipeline_create_info.layout              = color_pipeline_layout;
+        
+        check(vkCreateGraphicsPipelines(device, VK_NULL_HANDLE, 1, *graphics_pipeline_create_info, null, *color_pipeline));
     }
 
     renderer_state.arena  = arena;
@@ -353,8 +539,15 @@ renderer_vulkan_init :: (window: Window_Type, window_width: s32, window_height: 
     renderer_state.swapchain_extent       = swapchain_extent;
     renderer_state.swapchain_out_of_date  = false;
 
-    renderer_state.shader_data_buffers = shader_data_buffers;
-    renderer_state.vertex_buffers      = vertex_buffers;
+    renderer_state.fences                     = fences;
+    renderer_state.image_acquired_semaphores  = image_acquired_semaphores;
+    renderer_state.render_complete_semaphores = render_complete_semaphores;
+    renderer_state.command_buffers            = command_buffers;
+    
+    renderer_state.rect_instance_buffers = rect_instance_buffers;
+    
+    renderer_state.texture_descriptor_set = texture_descriptor_set;
+    renderer_state.textures.allocator     = arena_allocator(arena);
 
     // nocheckin cleanup everything we created if we fail.
 
@@ -423,7 +616,8 @@ renderer_vulkan_draw :: (render_commands: [] Editor.Render_Command) {
 
 MAX_FRAMES_IN_FLIGHT :: 2;
 
-MAX_VERTICES :: 1 << 20;
+MAX_RECT_INSTANCES :: 1 << 20;
+MAX_TEXTURES       :: 64;
 
 renderer_state: Renderer_State;
 Renderer_State :: struct {
@@ -445,38 +639,40 @@ Renderer_State :: struct {
     swapchain_extent:       VkExtent2D;
     swapchain_out_of_date:  bool;
 
-    shader_data_buffers: [MAX_FRAMES_IN_FLIGHT] Shader_Data_Buffer;
-    vertex_buffers:      [MAX_FRAMES_IN_FLIGHT] Vertex_Buffer;
+    fences:                     [MAX_FRAMES_IN_FLIGHT] VkFence;
+    image_acquired_semaphores:  [MAX_FRAMES_IN_FLIGHT] VkSemaphore;
+    render_complete_semaphores: [..] VkSemaphore;
+    command_buffers:            [MAX_FRAMES_IN_FLIGHT] VkCommandBuffer;
+    
+    rect_instance_buffers: [MAX_FRAMES_IN_FLIGHT] Instance_Buffer;
+    
+    texture_descriptor_set: VkDescriptorSet;
+    textures: [..] Texture;
 
     color_pipeline:         VkPipeline;
     text_pipeline:          VkPipeline;
     text_subpixel_pipeline: VkPipeline;
-
-    textures: Table(Editor.Texture_ID, Texture_Data); // We currently aren't careful about allocating textures, but there aren't many. :Malloc
 }
 
-Shader_Data :: struct {
+
+Push_Constants :: struct {
     projection_matrix: Matrix4;
+    texture_index:     u32;
 }
 
-Shader_Data_Buffer :: struct {
+Rect_Instance :: struct {
+    rect:         Vector4;
+    texture_rect: Vector4; // Possibly unused, but there are but a few textureless rects and this way they are all the same size.
+    color:        Vector4;
+}
+
+Instance_Buffer :: struct {
     buffer: VkBuffer;
     allocation: VmaAllocation;
     allocation_info: VmaAllocationInfo;
 }
 
-Vertex :: struct {
-    position:   Vector2;
-    tex_coords: Vector2;
-}
-
-Vertex_Buffer :: struct {
-    buffer: VkBuffer;
-    allocation: VmaAllocation;
-    allocation_info: VmaAllocationInfo;
-}
-
-Texture_Data :: struct {
+Texture :: struct {
     dummy: u32;
 }
 
@@ -485,4 +681,32 @@ check :: (result: VkResult, scope := #scope_caller) #expand {
         log_error("Vulkan returned error: %", result);
         return,invoker false;
     }
+}
+
+offset_of :: ($T: Type, $member: string) -> u32 {
+    for type_info(T).members {
+        if it.name == member {
+            return cast(u32, it.offset_in_bytes);
+        }
+    }
+
+    assert(false, "Type '%' does not have member '%'", T, member);
+    return U32_MAX;
+}
+
+load_spirv :: (name: string) -> success: bool, /* context.allocator */ [] u32 {
+    // nocheckin data path
+    path := tprint("src/renderer_vulkan_shaders/%.spv", name);
+    shader_bytes, success := File.read_entire_file(path);
+    if !success {
+        return false, [];
+    }
+
+    log("Loaded % bytes from %", shader_bytes.count, path);
+
+    // TODO(jt): Turn these asserts into soft failure, or just reallocate to fix the alignment?
+    assert(shader_bytes.count % size_of(u32) == 0);
+    assert(cast(u64, shader_bytes.data) & (size_of(u32) - 1) == 0);
+
+    return true, { shader_bytes.count / size_of(u32), cast(*u32, shader_bytes.data) };
 }
