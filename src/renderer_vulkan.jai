@@ -787,8 +787,9 @@ renderer_vulkan_draw :: (render_commands: [] Editor.Render_Command) {
 
     current_pipeline: enum { NONE; COLOR; TEXT; TEXT_SUBPIXEL; } = .NONE;
 
-    // TODO(jt): Each time we change a texture or a pipeline, we have to flush and send new push constants.
-    // The matrix doesn't change throughout the frame and the texture index could be part of the instance data, if we went bindless.
+    // TODO(jt): Each time we change a push constants or a pipeline, we have to flush and send new push constants.
+    // The matrix part of the push constants doesn't change throughout the frame and the texture index could be part
+    // of the instance data, if we went bindless. See :BindlessTextureIndex.
     push_constants: Push_Constants;
     // push_constants.projection_matrix = ; nocheckin
     push_constants.texture_index = 0;
@@ -814,6 +815,8 @@ renderer_vulkan_draw :: (render_commands: [] Editor.Render_Command) {
                           6, cast(u32, count),
                           0, cast(u32, scope.instance_buffer_data_start_index));
             }
+            
+            scope.instance_buffer_data_start_index = scope.instance_buffer.write_index;
         }
     }
 
@@ -826,11 +829,9 @@ renderer_vulkan_draw :: (render_commands: [] Editor.Render_Command) {
             case .DRAW_COLOR_RECT; {
                 if current_pipeline != .COLOR {
                     maybe_flush_recorded_instances();
+                    
                     vkCmdBindPipeline(command_buffer, .VK_PIPELINE_BIND_POINT_GRAPHICS, state.color_pipeline);
-                    vkCmdPushConstants(command_buffer, state.color_pipeline_layout, .VK_SHADER_STAGE_VERTEX_BIT,
-                                       offset_of(Push_Constants, "texture_index"), size_of(type_of(Push_Constants.texture_index)), *push_constants.texture_index);
-
-                    instance_buffer_data_start_index = instance_buffer.write_index;
+                    // No need for the descriptor set here, and the push constants parts we care about were set at the top.
 
                     current_pipeline = .COLOR;
                 }
@@ -847,20 +848,23 @@ renderer_vulkan_draw :: (render_commands: [] Editor.Render_Command) {
                     maybe_flush_recorded_instances();
 
                     push_constants.texture_index = it.texture_id;
+                    // TODO(jt): See :BindlessTextureIndex.
                     vkCmdPushConstants(command_buffer, state.text_pipeline_layout, .VK_SHADER_STAGE_VERTEX_BIT,
                                        offset_of(Push_Constants, "texture_index"), size_of(type_of(Push_Constants.texture_index)), *push_constants.texture_index);
                 }
 
                 if current_pipeline != .TEXT {
                     maybe_flush_recorded_instances();
+                    
                     vkCmdBindPipeline(command_buffer, .VK_PIPELINE_BIND_POINT_GRAPHICS, state.text_pipeline);
                     // TODO(jt): Could we just bind this once? It requires a pipeline layout to bind, but maybe they are
                     // all compabible for purposes of binding this and we could just use any of them?
                     vkCmdBindDescriptorSets(command_buffer, .VK_PIPELINE_BIND_POINT_GRAPHICS, state.text_pipeline_layout, 0, 1, *state.texture_descriptor_set, 0, null);
+                    // TODO(jt): See :BindlessTextureIndex.
                     vkCmdPushConstants(command_buffer, state.text_pipeline_layout, .VK_SHADER_STAGE_VERTEX_BIT,
                                        offset_of(Push_Constants, "texture_index"), size_of(type_of(Push_Constants.texture_index)), *push_constants.texture_index);
 
-                    instance_buffer_data_start_index = instance_buffer.write_index;
+                    
 
                     current_pipeline = .TEXT;
                 }
@@ -877,20 +881,21 @@ renderer_vulkan_draw :: (render_commands: [] Editor.Render_Command) {
                     maybe_flush_recorded_instances();
 
                     push_constants.texture_index = it.texture_id;
+                    // TODO(jt): See :BindlessTextureIndex.
                     vkCmdPushConstants(command_buffer, state.text_subpixel_pipeline_layout, .VK_SHADER_STAGE_VERTEX_BIT,
                                        offset_of(Push_Constants, "texture_index"), size_of(type_of(Push_Constants.texture_index)), *push_constants.texture_index);
                 }
 
                 if current_pipeline != .TEXT_SUBPIXEL {
                     maybe_flush_recorded_instances();
+                    
                     vkCmdBindPipeline(command_buffer, .VK_PIPELINE_BIND_POINT_GRAPHICS, state.text_subpixel_pipeline);
                     // TODO(jt): Could we just bind this once? It requires a pipeline layout to bind, but maybe they are
                     // all compabible for purposes of binding this and we could just use any of them?
                     vkCmdBindDescriptorSets(command_buffer, .VK_PIPELINE_BIND_POINT_GRAPHICS, state.text_subpixel_pipeline_layout, 0, 1, *state.texture_descriptor_set, 0, null);
+                    // TODO(jt): See :BindlessTextureIndex.
                     vkCmdPushConstants(command_buffer, state.text_subpixel_pipeline_layout, .VK_SHADER_STAGE_VERTEX_BIT,
                                        offset_of(Push_Constants, "texture_index"), size_of(type_of(Push_Constants.texture_index)), *push_constants.texture_index);
-
-                    instance_buffer_data_start_index = instance_buffer.write_index;
 
                     current_pipeline = .TEXT_SUBPIXEL;
                 }
@@ -1004,8 +1009,8 @@ Push_Constants :: struct {
 Rect_Instance :: struct {
     rect:         Vector4;
     texture_rect: Vector4; // Possibly unused
-    // TODO(jt): Consider sending texture_id with and be truly bindless? Do this if we can enable some
-    // bounds checking or at least buffer robustness on the shader.
+    // TODO(jt): :BindlessTextureIndex Consider sending texture_index here and be truly bindless?
+    // Do this if we can enable some bounds checking or at least buffer robustness on the shader.
     color:        Vector4;
 }
 
