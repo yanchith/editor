@@ -414,6 +414,29 @@ renderer_vulkan_init :: (window: Window_Type, window_width: s32, window_height: 
     texture_descriptor_set_write.pImageInfo      = texture_descriptors.data;
     */
 
+    // For pipeline layout compatibility reasons, all pipelines share the same push constants.
+    pipeline_push_constant_range: VkPushConstantRange;
+    pipeline_push_constant_range.stageFlags = .VK_SHADER_STAGE_VERTEX_BIT;
+    pipeline_push_constant_range.size       = size_of(Push_Constants);
+    
+    // All pipelines share the same vertex input state, but some ignore parts of the data.
+    pipeline_vertex_binding: VkVertexInputBindingDescription;
+    pipeline_vertex_binding.binding   = 0;
+    pipeline_vertex_binding.stride    = size_of(Rect_Instance);
+    pipeline_vertex_binding.inputRate = .VK_VERTEX_INPUT_RATE_INSTANCE;
+
+    pipeline_vertex_attributes: [3] VkVertexInputAttributeDescription = [
+        { location = 0, binding = 0, format = .VK_FORMAT_R32G32B32A32_SFLOAT, offset = offset_of(Rect_Instance, "rect") },
+        { location = 1, binding = 0, format = .VK_FORMAT_R32G32B32A32_SFLOAT, offset = offset_of(Rect_Instance, "texture_rect") },
+        { location = 2, binding = 0, format = .VK_FORMAT_R32G32B32A32_SFLOAT, offset = offset_of(Rect_Instance, "color") },
+    ];
+    
+    pipeline_vertex_input_state: VkPipelineVertexInputStateCreateInfo;
+    pipeline_vertex_input_state.vertexBindingDescriptionCount   = 1;
+    pipeline_vertex_input_state.pVertexBindingDescriptions      = *pipeline_vertex_binding;
+    pipeline_vertex_input_state.vertexAttributeDescriptionCount = cast(u32, pipeline_vertex_attributes.count);
+    pipeline_vertex_input_state.pVertexAttributeDescriptions    = pipeline_vertex_attributes.data;
+
     color_pipeline_layout: VkPipelineLayout;
     color_pipeline: VkPipeline;
     {
@@ -442,32 +465,11 @@ renderer_vulkan_init :: (window: Window_Type, window_width: s32, window_height: 
         fs_module: VkShaderModule;
         check_init(vkCreateShaderModule(device, *fs_module_create_info, null, *fs_module));
 
-        push_constant_range: VkPushConstantRange;
-        push_constant_range.stageFlags = .VK_SHADER_STAGE_VERTEX_BIT;
-        push_constant_range.size       = size_of(Push_Constants);
-
         pipeline_layout_create_info: VkPipelineLayoutCreateInfo;
         pipeline_layout_create_info.pushConstantRangeCount = 1;
-        pipeline_layout_create_info.pPushConstantRanges    = *push_constant_range;
+        pipeline_layout_create_info.pPushConstantRanges    = *pipeline_push_constant_range;
 
         check_init(vkCreatePipelineLayout(device, *pipeline_layout_create_info, null, *color_pipeline_layout));
-
-        vertex_binding: VkVertexInputBindingDescription;
-        vertex_binding.binding   = 0;
-        vertex_binding.stride    = size_of(Rect_Instance);
-        vertex_binding.inputRate = .VK_VERTEX_INPUT_RATE_INSTANCE;
-
-        vertex_attributes: [3] VkVertexInputAttributeDescription = [
-            { location = 0, binding = 0, format = .VK_FORMAT_R32G32B32A32_SFLOAT, offset = offset_of(Rect_Instance, "rect") },
-            { location = 1, binding = 0, format = .VK_FORMAT_R32G32B32A32_SFLOAT, offset = offset_of(Rect_Instance, "texture_rect") },
-            { location = 2, binding = 0, format = .VK_FORMAT_R32G32B32A32_SFLOAT, offset = offset_of(Rect_Instance, "color") },
-        ];
-
-        vertex_input_state: VkPipelineVertexInputStateCreateInfo;
-        vertex_input_state.vertexBindingDescriptionCount   = 1;
-        vertex_input_state.pVertexBindingDescriptions      = *vertex_binding;
-        vertex_input_state.vertexAttributeDescriptionCount = cast(u32, vertex_attributes.count);
-        vertex_input_state.pVertexAttributeDescriptions    = vertex_attributes.data;
 
         input_assembly_state: VkPipelineInputAssemblyStateCreateInfo;
         input_assembly_state.topology = .VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST;
@@ -518,7 +520,7 @@ renderer_vulkan_init :: (window: Window_Type, window_width: s32, window_height: 
         graphics_pipeline_create_info.pNext               = *rendering_create_info;
         graphics_pipeline_create_info.stageCount          = 2;
         graphics_pipeline_create_info.pStages             = shader_stages.data;
-        graphics_pipeline_create_info.pVertexInputState   = *vertex_input_state;
+        graphics_pipeline_create_info.pVertexInputState   = *pipeline_vertex_input_state;
         graphics_pipeline_create_info.pInputAssemblyState = *input_assembly_state;
         graphics_pipeline_create_info.pViewportState      = *viewport_state;
         graphics_pipeline_create_info.pRasterizationState = *rasterization_state;
@@ -791,6 +793,10 @@ renderer_vulkan_draw :: (render_commands: [] Editor.Render_Command) {
     // push_constants.projection_matrix = ; nocheckin
     push_constants.texture_index = 0;
 
+    // We pick color_pipeline_layout, but all the pipelines have compatible push_constant layouts.
+    vkCmdPushConstants(command_buffer, state.color_pipeline_layout, .VK_SHADER_STAGE_VERTEX_BIT,
+                       0, size_of(Push_Constants), *push_constants);
+
     instance_buffer := *state.rect_instance_buffers[state.frame_index];
     instance_buffer_data_start_index := instance_buffer.write_index;
 
@@ -821,7 +827,8 @@ renderer_vulkan_draw :: (render_commands: [] Editor.Render_Command) {
                 if current_pipeline != .COLOR {
                     maybe_flush_recorded_instances();
                     vkCmdBindPipeline(command_buffer, .VK_PIPELINE_BIND_POINT_GRAPHICS, state.color_pipeline);
-                    vkCmdPushConstants(command_buffer, state.color_pipeline_layout, .VK_SHADER_STAGE_VERTEX_BIT, 0, size_of(Push_Constants), *push_constants);
+                    vkCmdPushConstants(command_buffer, state.color_pipeline_layout, .VK_SHADER_STAGE_VERTEX_BIT,
+                                       offset_of(Push_Constants, "texture_index"), size_of(type_of(Push_Constants.texture_index)), *push_constants.texture_index);
 
                     instance_buffer_data_start_index = instance_buffer.write_index;
 
@@ -840,8 +847,8 @@ renderer_vulkan_draw :: (render_commands: [] Editor.Render_Command) {
                     maybe_flush_recorded_instances();
 
                     push_constants.texture_index = it.texture_id;
-                    // TODO(jt): Update just the texture id!
-                    vkCmdPushConstants(command_buffer, state.text_pipeline_layout, .VK_SHADER_STAGE_VERTEX_BIT, 0, size_of(Push_Constants), *push_constants);
+                    vkCmdPushConstants(command_buffer, state.text_pipeline_layout, .VK_SHADER_STAGE_VERTEX_BIT,
+                                       offset_of(Push_Constants, "texture_index"), size_of(type_of(Push_Constants.texture_index)), *push_constants.texture_index);
                 }
 
                 if current_pipeline != .TEXT {
@@ -850,7 +857,8 @@ renderer_vulkan_draw :: (render_commands: [] Editor.Render_Command) {
                     // TODO(jt): Could we just bind this once? It requires a pipeline layout to bind, but maybe they are
                     // all compabible for purposes of binding this and we could just use any of them?
                     vkCmdBindDescriptorSets(command_buffer, .VK_PIPELINE_BIND_POINT_GRAPHICS, state.text_pipeline_layout, 0, 1, *state.texture_descriptor_set, 0, null);
-                    vkCmdPushConstants(command_buffer, state.text_pipeline_layout, .VK_SHADER_STAGE_VERTEX_BIT, 0, size_of(Push_Constants), *push_constants);
+                    vkCmdPushConstants(command_buffer, state.text_pipeline_layout, .VK_SHADER_STAGE_VERTEX_BIT,
+                                       offset_of(Push_Constants, "texture_index"), size_of(type_of(Push_Constants.texture_index)), *push_constants.texture_index);
 
                     instance_buffer_data_start_index = instance_buffer.write_index;
 
@@ -869,8 +877,8 @@ renderer_vulkan_draw :: (render_commands: [] Editor.Render_Command) {
                     maybe_flush_recorded_instances();
 
                     push_constants.texture_index = it.texture_id;
-                    // TODO(jt): Update just the texture id!
-                    vkCmdPushConstants(command_buffer, state.text_subpixel_pipeline_layout, .VK_SHADER_STAGE_VERTEX_BIT, 0, size_of(Push_Constants), *push_constants);
+                    vkCmdPushConstants(command_buffer, state.text_subpixel_pipeline_layout, .VK_SHADER_STAGE_VERTEX_BIT,
+                                       offset_of(Push_Constants, "texture_index"), size_of(type_of(Push_Constants.texture_index)), *push_constants.texture_index);
                 }
 
                 if current_pipeline != .TEXT_SUBPIXEL {
@@ -879,7 +887,8 @@ renderer_vulkan_draw :: (render_commands: [] Editor.Render_Command) {
                     // TODO(jt): Could we just bind this once? It requires a pipeline layout to bind, but maybe they are
                     // all compabible for purposes of binding this and we could just use any of them?
                     vkCmdBindDescriptorSets(command_buffer, .VK_PIPELINE_BIND_POINT_GRAPHICS, state.text_subpixel_pipeline_layout, 0, 1, *state.texture_descriptor_set, 0, null);
-                    vkCmdPushConstants(command_buffer, state.text_subpixel_pipeline_layout, .VK_SHADER_STAGE_VERTEX_BIT, 0, size_of(Push_Constants), *push_constants);
+                    vkCmdPushConstants(command_buffer, state.text_subpixel_pipeline_layout, .VK_SHADER_STAGE_VERTEX_BIT,
+                                       offset_of(Push_Constants, "texture_index"), size_of(type_of(Push_Constants.texture_index)), *push_constants.texture_index);
 
                     instance_buffer_data_start_index = instance_buffer.write_index;
 
@@ -986,9 +995,10 @@ Renderer_State :: struct {
 }
 
 
+// For pipeline layout compatibility reasons, all pipelines share the same push constants.
 Push_Constants :: struct {
     projection_matrix: Matrix4;
-    texture_index:     u32;
+    texture_index:     u32; // Possibly unused
 }
 
 Rect_Instance :: struct {
