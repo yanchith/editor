@@ -1,5 +1,22 @@
 Texture_ID :: #type,isa u32;
 
+//
+// The render commands are maximally flexible, allowing you to change anything from command to command.
+// Maybe this isn't such a good idea, because the flexibility isn't really utilized much in practice.
+// The renderers then have to deal with this flexibility, trying to batch stuff and minimize transitions.
+//
+// Paradoxically, both the classic immediate style renderers and the modern bindless renderers don't mind
+// this very much from the user perspective: immediate renderers likely try to batch stuff internally
+// and bindless might suffer inefficiencies because of this. It is the "modern" 2010-2020 style renderers where
+// this is the most painful.
+//
+// Maybe we should rethink this API to optimize for pre-bindless modern APIs, especially since OpenGL is
+// slowly dying and the shiny bindless future isn't here yet?
+//
+//     -jt, 1 January 2027
+//
+
+
 Render_Command :: struct {
     type: Render_Command_Type;
     rect: Rect;

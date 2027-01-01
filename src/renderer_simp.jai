@@ -41,6 +41,11 @@ renderer_simp_update :: (window_width: s32, window_height: s32) {
 }
 
 renderer_simp_create_texture_r8unorm :: (texture_id: Editor.Texture_ID, data: [] u8, width: s32, height: s32, filter: Editor.Texture_Filter) {
+    if table_find_pointer(*renderer_state.textures, texture_id) {
+        log_error("Texture % already exists", texture_id);
+        return;
+    }
+    
     bitmap: Simp.Bitmap;
     Simp.bitmap_alloc(*bitmap, width, height, .R8,, temp);
     bitmap.flags &= ~.FREE_DATA_ON_DEINIT; // The bitmap is allocated in temporary storage, so no need.
@@ -64,6 +69,11 @@ renderer_simp_create_texture_r8unorm :: (texture_id: Editor.Texture_ID, data: []
 }
 
 renderer_simp_create_texture_rgba8unorm :: (texture_id: Editor.Texture_ID, data: [] u8, width: s32, height: s32, filter: Editor.Texture_Filter) {
+    if table_find_pointer(*renderer_state.textures, texture_id) {
+        log_error("Texture % already exists", texture_id);
+        return;
+    }
+    
     bitmap: Simp.Bitmap;
     Simp.bitmap_alloc(*bitmap, width, height, .RGBA8,, temp);
     bitmap.flags &= ~.FREE_DATA_ON_DEINIT; // The bitmap is allocated in temporary storage, so no need.
@@ -106,10 +116,6 @@ renderer_simp_update_texture_r8unorm :: (texture_id: Editor.Texture_ID, data: []
 
     gl_texture := texture.gl_handle;
     glBindTexture(GL_TEXTURE_2D, gl_texture);
-
-    // TODO(jt): @Speed We could do glTexSubImage2D and copy just the updated region, but it
-    // makes no difference on my machine. Maybe it makes a difference somewhere else? Maybe
-    // if we use something better than OpenGL?
     glTexImage2D(GL_TEXTURE_2D, 0,
                  GL_R8,
                  cast(u32, texture.width), cast(u32, texture.height), 0,
@@ -137,10 +143,6 @@ renderer_simp_update_texture_rgba8unorm :: (texture_id: Editor.Texture_ID, data:
 
     gl_texture := texture.gl_handle;
     glBindTexture(GL_TEXTURE_2D, gl_texture);
-
-    // TODO(jt): @Speed We could do glTexSubImage2D and copy just the updated region, but it
-    // makes no difference on my machine. Maybe it makes a difference somewhere else? Maybe
-    // if we use something better than OpenGL?
     glTexImage2D(GL_TEXTURE_2D, 0,
                  GL_RGBA,
                  cast(u32, texture.width), cast(u32, texture.height), 0,
@@ -183,15 +185,15 @@ renderer_simp_submit_frame :: () {
 renderer_simp_draw :: (render_commands: [] Editor.Render_Command) {
     ProfileZone("renderer_simp_draw");
 
-    // TODO(jt): @Speed Realistically, they all point to the same texture, so maybe we want
-    // to shape the API such that there is only one texture binding followed by an instanced
-    // draw command instead of looping and binding per iteration, or something like that.
+    current_pipeline: enum { NONE; COLOR; TEXT; TEXT_SUBPIXEL; } = .NONE;
+    current_texture: *Simp.Texture = null;
+
     for render_commands {
         if #complete it.type == {
             case .DRAW_COLOR_RECT; {
-                if renderer_state.pipeline != .COLOR {
-                    renderer_state.pipeline = .COLOR;
+                if current_pipeline != .COLOR {
                     Simp.set_shader_for_color(enable_blend = true);
+                    current_pipeline = .COLOR;
                 }
 
                 Simp.immediate_quad(
@@ -209,8 +211,16 @@ renderer_simp_draw :: (render_commands: [] Editor.Render_Command) {
                     continue;
                 }
 
-                if renderer_state.pipeline != .TEXT {
-                    renderer_state.pipeline = .TEXT;
+                if texture != current_texture {
+                    Simp.immediate_flush();
+                    
+                    gl_texture := texture.gl_handle;
+                    glBindTexture(GL_TEXTURE_2D, gl_texture);
+                    
+                    current_texture = texture;
+                }
+                
+                if current_pipeline != .TEXT {
                     // This is where we'd normally call Simp.set_shader_for_images(texture), but
                     // we instead pass in our modified shader, so we have to do a little bit
                     // more work.
@@ -221,6 +231,8 @@ renderer_simp_draw :: (render_commands: [] Editor.Render_Command) {
                         Simp.immediate_set_shader(target_shader);
                         Simp.set_projection();
                     }
+                    
+                    current_pipeline = .TEXT;
                 }
 
                 Simp.immediate_quad(
@@ -242,8 +254,16 @@ renderer_simp_draw :: (render_commands: [] Editor.Render_Command) {
                     continue;
                 }
 
-                if renderer_state.pipeline != .TEXT_SUBPIXEL {
-                    renderer_state.pipeline = .TEXT_SUBPIXEL;
+                if texture != current_texture {
+                    Simp.immediate_flush();
+                    
+                    gl_texture := texture.gl_handle;
+                    glBindTexture(GL_TEXTURE_2D, gl_texture);
+                    
+                    current_texture = texture;
+                }
+                
+                if current_pipeline != .TEXT_SUBPIXEL {
                     // This is where we'd normally call Simp.set_shader_for_images(texture), but
                     // we instead pass in our modified shader, so we have to do a little bit
                     // more work.
@@ -263,6 +283,8 @@ renderer_simp_draw :: (render_commands: [] Editor.Render_Command) {
 
                         Simp.set_projection();
                     }
+                    
+                    current_pipeline = .TEXT_SUBPIXEL;
                 }
 
                 Simp.immediate_quad(
@@ -306,15 +328,6 @@ Renderer_State :: struct {
 
     text_shader: Simp.Shader;
     text_shader_subpixel: Simp.Shader;
-
-    pipeline: Pipeline = .NONE; // To prevent immediate_flush when pipeline is the same.
-
-    Pipeline :: enum {
-        NONE;
-        COLOR;
-        TEXT;
-        TEXT_SUBPIXEL;
-    }
 }
 
 // This is a modified version of SHADER_SPRITE_LEFT_HANDED from Simp, so that we can pass in a

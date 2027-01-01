@@ -62,17 +62,17 @@ renderer_vulkan_init :: (window: Window_Type, window_width: s32, window_height: 
     // TODO(jt): vkCreateInstance takes ~100 milliseconds on Windows/NVIDIA and ~150 milliseconds on macOS.
     // Can we do something about that?
     instance: VkInstance;
-    check(vkCreateInstance(*instance_create_info, null, *instance));
+    check_init(vkCreateInstance(*instance_create_info, null, *instance));
 
     vulkan_load_instance_functions(instance);
 
     physical_device_count: u32;
-    check(vkEnumeratePhysicalDevices(instance, *physical_device_count, null));
+    check_init(vkEnumeratePhysicalDevices(instance, *physical_device_count, null));
 
     physical_devices: [..] VkPhysicalDevice;
     physical_devices.allocator = temp; // We won't be needing these once we pick a suitable device.
     array_resize(*physical_devices, physical_device_count);
-    check(vkEnumeratePhysicalDevices(instance, *physical_device_count, physical_devices.data));
+    check_init(vkEnumeratePhysicalDevices(instance, *physical_device_count, physical_devices.data));
 
     physical_device_index: s64;
     {
@@ -192,7 +192,7 @@ renderer_vulkan_init :: (window: Window_Type, window_width: s32, window_height: 
 
     // TODO(jt): vkCreateDevice takes ~50 milliseconds on Windows/NVIDIA. Can we do something about that?
     device: VkDevice;
-    check(vkCreateDevice(physical_device, *device_create_info, null, *device));
+    check_init(vkCreateDevice(physical_device, *device_create_info, null, *device));
 
     vulkan_load_device_functions(device);
 
@@ -212,7 +212,7 @@ renderer_vulkan_init :: (window: Window_Type, window_width: s32, window_height: 
     allocator_create_info.instance         = instance;
 
     allocator: VmaAllocator;
-    check(vmaCreateAllocator(*allocator_create_info, *allocator));
+    check_init(vmaCreateAllocator(*allocator_create_info, *allocator));
 
     surface: VkSurfaceKHR;
     #if OS == .WINDOWS {
@@ -222,7 +222,7 @@ renderer_vulkan_init :: (window: Window_Type, window_width: s32, window_height: 
         surface_create_info.hinstance = GetModuleHandleA(null);
         surface_create_info.hwnd      = window;
 
-        check(vkCreateWin32SurfaceKHR(instance, *surface_create_info, null, *surface));
+        check_init(vkCreateWin32SurfaceKHR(instance, *surface_create_info, null, *surface));
 
         log("Created surface from HWND");
     } else #if OS == .MACOS {
@@ -244,7 +244,7 @@ renderer_vulkan_init :: (window: Window_Type, window_width: s32, window_height: 
         surface_create_info: VkMetalSurfaceCreateInfoEXT;
         surface_create_info.pLayer = metal_layer;
 
-        check(vkCreateMetalSurfaceEXT(instance, *surface_create_info, null, *surface));
+        check_init(vkCreateMetalSurfaceEXT(instance, *surface_create_info, null, *surface));
 
         log("Created surface from Metal");
     } else {
@@ -274,10 +274,10 @@ renderer_vulkan_init :: (window: Window_Type, window_width: s32, window_height: 
     swapchain_create_info.presentMode      = .VK_PRESENT_MODE_FIFO_KHR; // We rely on being blocked by presentation to throttle.
 
     swapchain: VkSwapchainKHR;
-    check(vkCreateSwapchainKHR(device, *swapchain_create_info, null, *swapchain));
+    check_init(vkCreateSwapchainKHR(device, *swapchain_create_info, null, *swapchain));
 
     swapchain_image_count: u32;
-    check(vkGetSwapchainImagesKHR(device, swapchain, *swapchain_image_count, null));
+    check_init(vkGetSwapchainImagesKHR(device, swapchain, *swapchain_image_count, null));
 
     swapchain_images: [..] VkImage;
     swapchain_images.allocator = arena_allocator(arena);
@@ -285,7 +285,7 @@ renderer_vulkan_init :: (window: Window_Type, window_width: s32, window_height: 
     swapchain_image_views.allocator = arena_allocator(arena);
     array_resize(*swapchain_images, swapchain_image_count);
     array_resize(*swapchain_image_views, swapchain_image_count);
-    check(vkGetSwapchainImagesKHR(device, swapchain, *swapchain_image_count, swapchain_images.data));
+    check_init(vkGetSwapchainImagesKHR(device, swapchain, *swapchain_image_count, swapchain_images.data));
 
     for 0..swapchain_image_count - 1 {
         image_view_create_info: VkImageViewCreateInfo;
@@ -294,31 +294,31 @@ renderer_vulkan_init :: (window: Window_Type, window_width: s32, window_height: 
         image_view_create_info.format           = swapchain_image_format;
         image_view_create_info.subresourceRange = { aspectMask = .VK_IMAGE_ASPECT_COLOR_BIT, levelCount = 1, layerCount = 1 };
 
-        check(vkCreateImageView(device, *image_view_create_info, null, *swapchain_image_views[it]));
+        check_init(vkCreateImageView(device, *image_view_create_info, null, *swapchain_image_views[it]));
     }
 
     // TODO(jt): This should now all be possible with Timeline Semaphores?
     // Try them after we make a working version to see if they simplify anything.
     fences:                    [MAX_FRAMES_IN_FLIGHT] VkFence;
     image_acquired_semaphores: [MAX_FRAMES_IN_FLIGHT] VkSemaphore;
-    
+
     fence_create_info: VkFenceCreateInfo;
     fence_create_info.flags = .VK_FENCE_CREATE_SIGNALED_BIT;
     semaphore_create_info: VkSemaphoreCreateInfo;
 
     for 0..MAX_FRAMES_IN_FLIGHT - 1 {
-        check(vkCreateFence(device, *fence_create_info, null, *fences[it]));
-        check(vkCreateSemaphore(device, *semaphore_create_info, null, *image_acquired_semaphores[it]));
+        check_init(vkCreateFence(device, *fence_create_info, null, *fences[it]));
+        check_init(vkCreateSemaphore(device, *semaphore_create_info, null, *image_acquired_semaphores[it]));
     }
-    
+
     render_complete_semaphores: [..] VkSemaphore;
     render_complete_semaphores.allocator = arena_allocator(arena);
     array_resize(*render_complete_semaphores, swapchain_image_count);
-    
+
     for * render_complete_semaphores {
-        check(vkCreateSemaphore(device, *semaphore_create_info, null, it));
+        check_init(vkCreateSemaphore(device, *semaphore_create_info, null, it));
     }
-    
+
     rect_instance_buffers: [MAX_FRAMES_IN_FLIGHT] Instance_Buffer;
 
     for 0..MAX_FRAMES_IN_FLIGHT - 1 {
@@ -338,10 +338,10 @@ renderer_vulkan_init :: (window: Window_Type, window_width: s32, window_height: 
         rect_instance_buffer: VkBuffer;
         rect_instance_buffer_allocation: VmaAllocation;
         rect_instance_buffer_allocation_info: VmaAllocationInfo;
-        check(vmaCreateBuffer(allocator, *rect_instance_buffer_create_info, *rect_instance_buffer_allocation_create_info,
-                              *rect_instance_buffer, *rect_instance_buffer_allocation, *rect_instance_buffer_allocation_info));
+        check_init(vmaCreateBuffer(allocator, *rect_instance_buffer_create_info, *rect_instance_buffer_allocation_create_info,
+                                   *rect_instance_buffer, *rect_instance_buffer_allocation, *rect_instance_buffer_allocation_info));
 
-        rect_instance_buffers[it] = { rect_instance_buffer, rect_instance_buffer_allocation, rect_instance_buffer_allocation_info };
+        rect_instance_buffers[it] = { rect_instance_buffer, rect_instance_buffer_allocation, rect_instance_buffer_allocation_info, 0 };
     }
 
     command_pool_create_info: VkCommandPoolCreateInfo;
@@ -349,46 +349,46 @@ renderer_vulkan_init :: (window: Window_Type, window_width: s32, window_height: 
     command_pool_create_info.queueFamilyIndex = queue_family_index;
 
     command_pool: VkCommandPool;
-    check(vkCreateCommandPool(device, *command_pool_create_info, null, *command_pool));
-    
+    check_init(vkCreateCommandPool(device, *command_pool_create_info, null, *command_pool));
+
     command_buffers: [MAX_FRAMES_IN_FLIGHT] VkCommandBuffer;
-    
+
     command_buffer_allocate_info: VkCommandBufferAllocateInfo;
     command_buffer_allocate_info.commandPool        = command_pool;
     command_buffer_allocate_info.commandBufferCount = MAX_FRAMES_IN_FLIGHT;
 
-    check(vkAllocateCommandBuffers(device, *command_buffer_allocate_info, command_buffers.data));
-    
+    check_init(vkAllocateCommandBuffers(device, *command_buffer_allocate_info, command_buffers.data));
+
     texture_descriptor_flags := VkDescriptorBindingFlags.VK_DESCRIPTOR_BINDING_VARIABLE_DESCRIPTOR_COUNT_BIT;
     texture_descriptor_set_layout_binding_flags_create_info: VkDescriptorSetLayoutBindingFlagsCreateInfo;
     texture_descriptor_set_layout_binding_flags_create_info.bindingCount = 1;
     texture_descriptor_set_layout_binding_flags_create_info.pBindingFlags = *texture_descriptor_flags;
-    
+
     texture_descriptor_set_layout_binding: VkDescriptorSetLayoutBinding;
     texture_descriptor_set_layout_binding.descriptorType  = .VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
     texture_descriptor_set_layout_binding.descriptorCount = MAX_TEXTURES;
     texture_descriptor_set_layout_binding.stageFlags      = .VK_SHADER_STAGE_FRAGMENT_BIT;
-    
+
     texture_descriptor_set_layout_create_info: VkDescriptorSetLayoutCreateInfo;
     texture_descriptor_set_layout_create_info.pNext        = *texture_descriptor_set_layout_binding_flags_create_info;
     texture_descriptor_set_layout_create_info.bindingCount = 1;
     texture_descriptor_set_layout_create_info.pBindings    = *texture_descriptor_set_layout_binding;
-    
+
     texture_descriptor_set_layout: VkDescriptorSetLayout;
-    check(vkCreateDescriptorSetLayout(device, *texture_descriptor_set_layout_create_info, null, *texture_descriptor_set_layout));
-    
+    check_init(vkCreateDescriptorSetLayout(device, *texture_descriptor_set_layout_create_info, null, *texture_descriptor_set_layout));
+
     texture_descriptor_pool_size: VkDescriptorPoolSize;
     texture_descriptor_pool_size.type            = .VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
     texture_descriptor_pool_size.descriptorCount = MAX_TEXTURES;
-    
+
     texture_descriptor_pool_create_info: VkDescriptorPoolCreateInfo;
     texture_descriptor_pool_create_info.maxSets       = 1;
     texture_descriptor_pool_create_info.poolSizeCount = 1;
     texture_descriptor_pool_create_info.pPoolSizes    = *texture_descriptor_pool_size;
-    
+
     texture_descriptor_pool: VkDescriptorPool;
-    check(vkCreateDescriptorPool(device, *texture_descriptor_pool_create_info, null, *texture_descriptor_pool));
-    
+    check_init(vkCreateDescriptorPool(device, *texture_descriptor_pool_create_info, null, *texture_descriptor_pool));
+
     texture_descriptor_set_variable_descriptor_count := cast(u32, MAX_TEXTURES);
     texture_descriptor_set_variable_descriptor_count_allocate_info: VkDescriptorSetVariableDescriptorCountAllocateInfo;
     texture_descriptor_set_variable_descriptor_count_allocate_info.descriptorSetCount = 1;
@@ -401,10 +401,10 @@ renderer_vulkan_init :: (window: Window_Type, window_width: s32, window_height: 
     texture_descriptor_set_allocate_info.pSetLayouts        = *texture_descriptor_set_layout;
 
     texture_descriptor_set: VkDescriptorSet;
-    check(vkAllocateDescriptorSets(device, *texture_descriptor_set_allocate_info, *texture_descriptor_set));
+    check_init(vkAllocateDescriptorSets(device, *texture_descriptor_set_allocate_info, *texture_descriptor_set));
 
     /* nocheckin do this write when we create a new texture?
-    
+
     texture_descriptor_set_write: VkWriteDescriptorSet;
     texture_descriptor_set_write.dstSet          = texture_descriptor_set;
     texture_descriptor_set_write.dstBinding      = 0;
@@ -412,7 +412,7 @@ renderer_vulkan_init :: (window: Window_Type, window_width: s32, window_height: 
     texture_descriptor_set_write.descriptorType  = .VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
     texture_descriptor_set_write.pImageInfo      = texture_descriptors.data;
     */
-    
+
     color_pipeline_layout: VkPipelineLayout;
     color_pipeline: VkPipeline;
     {
@@ -421,49 +421,47 @@ renderer_vulkan_init :: (window: Window_Type, window_width: s32, window_height: 
         if !success {
             return false;
         }
-        
+
         success=, fs_spirv := load_spirv("color.frag",, temp);
         if !success {
             return false;
         }
-        
+
         vs_module_create_info: VkShaderModuleCreateInfo;
         vs_module_create_info.codeSize = cast(u64, vs_spirv.count * size_of(u32));
         vs_module_create_info.pCode    = vs_spirv.data;
 
         vs_module: VkShaderModule;
-        check(vkCreateShaderModule(device, *vs_module_create_info, null, *vs_module));
+        check_init(vkCreateShaderModule(device, *vs_module_create_info, null, *vs_module));
 
         fs_module_create_info: VkShaderModuleCreateInfo;
         fs_module_create_info.codeSize = cast(u64, fs_spirv.count * size_of(u32));
         fs_module_create_info.pCode    = fs_spirv.data;
 
         fs_module: VkShaderModule;
-        check(vkCreateShaderModule(device, *fs_module_create_info, null, *fs_module));
-        
+        check_init(vkCreateShaderModule(device, *fs_module_create_info, null, *fs_module));
+
         push_constant_range: VkPushConstantRange;
         push_constant_range.stageFlags = .VK_SHADER_STAGE_VERTEX_BIT;
         push_constant_range.size       = size_of(Push_Constants);
 
         pipeline_layout_create_info: VkPipelineLayoutCreateInfo;
-        pipeline_layout_create_info.setLayoutCount         = 1;
-        pipeline_layout_create_info.pSetLayouts            = *texture_descriptor_set_layout;
         pipeline_layout_create_info.pushConstantRangeCount = 1;
         pipeline_layout_create_info.pPushConstantRanges    = *push_constant_range;
 
-        check(vkCreatePipelineLayout(device, *pipeline_layout_create_info, null, *color_pipeline_layout));
-        
+        check_init(vkCreatePipelineLayout(device, *pipeline_layout_create_info, null, *color_pipeline_layout));
+
         vertex_binding: VkVertexInputBindingDescription;
         vertex_binding.binding   = 0;
         vertex_binding.stride    = size_of(Rect_Instance);
         vertex_binding.inputRate = .VK_VERTEX_INPUT_RATE_INSTANCE;
-        
+
         vertex_attributes: [3] VkVertexInputAttributeDescription = [
             { location = 0, binding = 0, format = .VK_FORMAT_R32G32B32A32_SFLOAT, offset = offset_of(Rect_Instance, "rect") },
             { location = 1, binding = 0, format = .VK_FORMAT_R32G32B32A32_SFLOAT, offset = offset_of(Rect_Instance, "texture_rect") },
             { location = 2, binding = 0, format = .VK_FORMAT_R32G32B32A32_SFLOAT, offset = offset_of(Rect_Instance, "color") },
         ];
-        
+
         vertex_input_state: VkPipelineVertexInputStateCreateInfo;
         vertex_input_state.vertexBindingDescriptionCount   = 1;
         vertex_input_state.pVertexBindingDescriptions      = *vertex_binding;
@@ -486,19 +484,25 @@ renderer_vulkan_init :: (window: Window_Type, window_width: s32, window_height: 
             .VK_DYNAMIC_STATE_VIEWPORT,
             .VK_DYNAMIC_STATE_SCISSOR,
         ];
-        
+
         dynamic_state: VkPipelineDynamicStateCreateInfo;
         dynamic_state.dynamicStateCount = cast(u32, dynamic_states.count);
         dynamic_state.pDynamicStates = dynamic_states.data;
-        
+
         rendering_create_info: VkPipelineRenderingCreateInfo;
         rendering_create_info.colorAttachmentCount    = 1;
         rendering_create_info.pColorAttachmentFormats = *swapchain_image_format;
 
-        // nocheckin alpha blending
         color_blend_attachment_state: VkPipelineColorBlendAttachmentState;
-        color_blend_attachment_state.colorWriteMask = 0xF;
-        
+        color_blend_attachment_state.blendEnable         = VK_TRUE;
+        color_blend_attachment_state.srcColorBlendFactor = .VK_BLEND_FACTOR_SRC_ALPHA;
+        color_blend_attachment_state.dstColorBlendFactor = .VK_BLEND_FACTOR_DST_ALPHA;
+        color_blend_attachment_state.colorBlendOp        = .VK_BLEND_OP_ADD;
+        color_blend_attachment_state.srcAlphaBlendFactor = .VK_BLEND_FACTOR_SRC_ALPHA;
+        color_blend_attachment_state.dstAlphaBlendFactor = .VK_BLEND_FACTOR_DST_ALPHA;
+        color_blend_attachment_state.alphaBlendOp        = .VK_BLEND_OP_ADD;
+        color_blend_attachment_state.colorWriteMask      = .VK_COLOR_COMPONENT_R_BIT | .VK_COLOR_COMPONENT_G_BIT | .VK_COLOR_COMPONENT_B_BIT | .VK_COLOR_COMPONENT_A_BIT;
+
         color_blend_state: VkPipelineColorBlendStateCreateInfo;
         color_blend_state.attachmentCount = 1;
         color_blend_state.pAttachments = *color_blend_attachment_state;
@@ -521,45 +525,116 @@ renderer_vulkan_init :: (window: Window_Type, window_width: s32, window_height: 
         graphics_pipeline_create_info.pColorBlendState    = *color_blend_state;
         graphics_pipeline_create_info.pDynamicState       = *dynamic_state;
         graphics_pipeline_create_info.layout              = color_pipeline_layout;
-        
-        check(vkCreateGraphicsPipelines(device, VK_NULL_HANDLE, 1, *graphics_pipeline_create_info, null, *color_pipeline));
+
+        check_init(vkCreateGraphicsPipelines(device, VK_NULL_HANDLE, 1, *graphics_pipeline_create_info, null, *color_pipeline));
     }
 
-    renderer_state.arena  = arena;
-    renderer_state.window = window;
+    state := *renderer_state;
 
-    renderer_state.instance        = instance;
-    renderer_state.physical_device = physical_device;
+    state.arena  = arena;
+    state.window = window;
 
-    renderer_state.device    = device;
-    renderer_state.queue     = queue;
-    renderer_state.allocator = allocator;
-    renderer_state.surface   = surface;
+    state.instance        = instance;
+    state.physical_device = physical_device;
 
-    renderer_state.swapchain_image_format = swapchain_image_format;
-    renderer_state.swapchain              = swapchain;
-    renderer_state.swapchain_images       = swapchain_images;
-    renderer_state.swapchain_image_views  = swapchain_image_views;
-    renderer_state.swapchain_extent       = swapchain_extent;
-    renderer_state.swapchain_out_of_date  = false;
+    state.device    = device;
+    state.queue     = queue;
+    state.allocator = allocator;
+    state.surface   = surface;
 
-    renderer_state.fences                     = fences;
-    renderer_state.image_acquired_semaphores  = image_acquired_semaphores;
-    renderer_state.render_complete_semaphores = render_complete_semaphores;
-    renderer_state.command_buffers            = command_buffers;
-    
-    renderer_state.rect_instance_buffers = rect_instance_buffers;
-    
-    renderer_state.texture_descriptor_set = texture_descriptor_set;
-    renderer_state.textures.allocator     = arena_allocator(arena);
+    state.swapchain_image_format = swapchain_image_format;
+    state.swapchain              = swapchain;
+    state.swapchain_images       = swapchain_images;
+    state.swapchain_image_views  = swapchain_image_views;
+    state.swapchain_extent       = swapchain_extent;
+    state.swapchain_out_of_date  = false;
+
+    state.fences                     = fences;
+    state.image_acquired_semaphores  = image_acquired_semaphores;
+    state.render_complete_semaphores = render_complete_semaphores;
+    state.command_buffers            = command_buffers;
+
+    state.rect_instance_buffers = rect_instance_buffers;
+
+    state.texture_descriptor_set = texture_descriptor_set;
+    state.textures.allocator     = arena_allocator(arena);
 
     // nocheckin cleanup everything we created if we fail, unless there is a fallback renderer?
 
-    return false; // nocheckin
+    return true;
 }
 
-renderer_vulkan_update :: (window_width: s32, window_height: s32) {
+renderer_vulkan_update :: (_window_width: s32, _window_height: s32) {
+    window_width  := cast(u32, _window_width);
+    window_height := cast(u32, _window_height);
+    if window_width == 0   return;
+    if window_height == 0  return;
 
+    state := *renderer_state;
+
+    if window_width != state.swapchain_extent.width || window_height != state.swapchain_extent.height {
+        state.swapchain_extent = { width = window_width, height = window_height };
+        state.swapchain_out_of_date = true;
+    }
+
+    if state.swapchain_out_of_date {
+        old_swapchain := state.swapchain;
+
+        check(vkDeviceWaitIdle(state.device));
+
+        surface_capabilities: VkSurfaceCapabilitiesKHR;
+        check(vkGetPhysicalDeviceSurfaceCapabilitiesKHR(state.physical_device, state.surface, *surface_capabilities));
+
+        swapchain_create_info: VkSwapchainCreateInfoKHR;
+        swapchain_create_info.surface          = state.surface;
+        swapchain_create_info.minImageCount    = surface_capabilities.minImageCount;
+        swapchain_create_info.imageFormat      = state.swapchain_image_format;
+        swapchain_create_info.imageColorSpace  = .VK_COLORSPACE_SRGB_NONLINEAR_KHR;
+        swapchain_create_info.imageExtent      = state.swapchain_extent;
+        swapchain_create_info.imageArrayLayers = 1;
+        swapchain_create_info.imageUsage       = .VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT;
+        swapchain_create_info.preTransform     = .VK_SURFACE_TRANSFORM_IDENTITY_BIT_KHR;
+        swapchain_create_info.compositeAlpha   = .VK_COMPOSITE_ALPHA_OPAQUE_BIT_KHR;
+        swapchain_create_info.presentMode      = .VK_PRESENT_MODE_FIFO_KHR; // We rely on being blocked by presentation to throttle.
+        swapchain_create_info.oldSwapchain     = old_swapchain;
+
+        check(vkCreateSwapchainKHR(state.device, *swapchain_create_info, null, *state.swapchain));
+
+        for state.swapchain_image_views {
+            vkDestroyImageView(state.device, it, null);
+        }
+
+        swapchain_image_count: u32;
+        check(vkGetSwapchainImagesKHR(state.device, state.swapchain, *swapchain_image_count, null));
+        array_resize(*state.swapchain_images, swapchain_image_count);
+        array_resize(*state.swapchain_image_views, swapchain_image_count);
+
+        check(vkGetSwapchainImagesKHR(state.device, state.swapchain, *swapchain_image_count, state.swapchain_images.data));
+        for 0..swapchain_image_count - 1 {
+            image_view_create_info: VkImageViewCreateInfo;
+            image_view_create_info.image            = state.swapchain_images[it];
+            image_view_create_info.viewType         = .VK_IMAGE_VIEW_TYPE_2D;
+            image_view_create_info.format           = state.swapchain_image_format;
+            image_view_create_info.subresourceRange = { aspectMask = .VK_IMAGE_ASPECT_COLOR_BIT, levelCount = 1, layerCount = 1 };
+
+            check(vkCreateImageView(state.device, *image_view_create_info, null, *state.swapchain_image_views[it]));
+        }
+
+        for state.render_complete_semaphores {
+            vkDestroySemaphore(state.device, it, null);
+        }
+
+        semaphore_create_info: VkSemaphoreCreateInfo;
+
+        array_resize(*state.render_complete_semaphores, swapchain_image_count);
+        for * state.render_complete_semaphores {
+            check(vkCreateSemaphore(state.device, *semaphore_create_info, null, it));
+        }
+
+        vkDestroySwapchainKHR(state.device, old_swapchain, null);
+
+        state.swapchain_out_of_date = false;
+    }
 }
 
 renderer_vulkan_create_texture_r8unorm :: (texture_id: Editor.Texture_ID, data: [] u8, width: s32, height: s32, filter: Editor.Texture_Filter) {
@@ -579,15 +654,272 @@ renderer_vulkan_update_texture_rgba8unorm :: (texture_id: Editor.Texture_ID, dat
 }
 
 renderer_vulkan_begin_frame :: (clear_color: Vector4) {
+    state := *renderer_state;
+    if state.frame_command_buffer {
+        log_error("A frame has already been started. Finish it with renderer_submit_frame().");
+        return;
+    }
 
+    check(vkWaitForFences(state.device, 1, *state.fences[state.frame_index], VK_TRUE, U64_MAX));
+    check(vkResetFences(state.device, 1, *state.fences[state.frame_index]));
+
+    check_swapchain(
+        vkAcquireNextImageKHR(state.device, state.swapchain, U64_MAX, state.image_acquired_semaphores[state.frame_index], VK_NULL_HANDLE, *state.image_index),
+        *state.swapchain_out_of_date,
+    );
+
+
+    command_buffer := state.command_buffers[state.frame_index];
+    state.frame_command_buffer = command_buffer;
+
+    vkResetCommandBuffer(command_buffer, 0);
+
+    command_buffer_begin_info: VkCommandBufferBeginInfo;
+    command_buffer_begin_info.flags = .VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
+
+    check(vkBeginCommandBuffer(command_buffer, *command_buffer_begin_info));
+
+    render_barrier: VkImageMemoryBarrier2;
+    render_barrier.srcStageMask     = VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT;
+    render_barrier.srcAccessMask    = 0;
+    render_barrier.dstStageMask     = VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT;
+    render_barrier.dstAccessMask    = VK_ACCESS_2_COLOR_ATTACHMENT_READ_BIT | VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT;
+    render_barrier.oldLayout        = .VK_IMAGE_LAYOUT_UNDEFINED;
+    render_barrier.newLayout        = .VK_IMAGE_LAYOUT_ATTACHMENT_OPTIMAL;
+    render_barrier.image            = state.swapchain_images[state.image_index];
+    render_barrier.subresourceRange = { aspectMask = .VK_IMAGE_ASPECT_COLOR_BIT, levelCount = 1, layerCount = 1 };
+
+    render_dependency_info: VkDependencyInfo;
+    render_dependency_info.imageMemoryBarrierCount = 1;
+    render_dependency_info.pImageMemoryBarriers    = *render_barrier;
+
+    vkCmdPipelineBarrier2(command_buffer, *render_dependency_info);
 }
 
 renderer_vulkan_submit_frame :: () {
+    state := *renderer_state;
+    if !state.frame_command_buffer {
+        log_error("A frame has not been started. Start it with renderer_begin_frame().");
+        return;
+    }
 
+    command_buffer := state.frame_command_buffer;
+
+    present_barrier: VkImageMemoryBarrier2;
+    present_barrier.srcStageMask = VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT;
+    present_barrier.srcAccessMask = VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT;
+    present_barrier.dstStageMask = VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT;
+    present_barrier.dstAccessMask = 0;
+    present_barrier.oldLayout = .VK_IMAGE_LAYOUT_ATTACHMENT_OPTIMAL;
+    present_barrier.newLayout = .VK_IMAGE_LAYOUT_PRESENT_SRC_KHR;
+    present_barrier.image = state.swapchain_images[state.image_index];
+    present_barrier.subresourceRange = { aspectMask = .VK_IMAGE_ASPECT_COLOR_BIT, levelCount = 1, layerCount = 1 };
+
+    present_dependency_info: VkDependencyInfo;
+    present_dependency_info.imageMemoryBarrierCount = 1;
+    present_dependency_info.pImageMemoryBarriers = *present_barrier;
+
+    vkCmdPipelineBarrier2(command_buffer, *present_dependency_info);
+
+    vkEndCommandBuffer(command_buffer);
+
+    wait_semaphore_info: VkSemaphoreSubmitInfo;
+    wait_semaphore_info.semaphore = state.image_acquired_semaphores[state.frame_index];
+    wait_semaphore_info.stageMask = VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT;
+
+    command_buffer_submit_info: VkCommandBufferSubmitInfo;
+    command_buffer_submit_info.commandBuffer = command_buffer;
+
+    signal_semaphore_info: VkSemaphoreSubmitInfo;
+    signal_semaphore_info.semaphore = state.render_complete_semaphores[state.image_index];
+    signal_semaphore_info.stageMask = VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT;
+
+    submit_info: VkSubmitInfo2;
+    submit_info.waitSemaphoreInfoCount   = 1;
+    submit_info.pWaitSemaphoreInfos      = *wait_semaphore_info;
+    submit_info.commandBufferInfoCount   = 1;
+    submit_info.pCommandBufferInfos      = *command_buffer_submit_info;
+    submit_info.signalSemaphoreInfoCount = 1;
+    submit_info.pSignalSemaphoreInfos    = *signal_semaphore_info;
+
+    check(vkQueueSubmit2(state.queue, 1, *submit_info, state.fences[state.frame_index]));
+
+    state.rect_instance_buffers[state.frame_index].write_index = 0; // Reset buffer for reuse.
+
+    state.frame_index = (state.frame_index + 1) % MAX_FRAMES_IN_FLIGHT;
+
+    present_info: VkPresentInfoKHR;
+    present_info.waitSemaphoreCount = 1;
+    present_info.pWaitSemaphores    = *state.render_complete_semaphores[state.image_index];
+    present_info.swapchainCount     = 1;
+    present_info.pSwapchains        = *state.swapchain;
+    present_info.pImageIndices      = *state.image_index;
+
+    check_swapchain(vkQueuePresentKHR(state.queue, *present_info), *state.swapchain_out_of_date);
 }
 
 renderer_vulkan_draw :: (render_commands: [] Editor.Render_Command) {
+    state := *renderer_state;
+    if !state.frame_command_buffer {
+        log_error("A frame has not been started. Start it with renderer_begin_frame().");
+        return;
+    }
 
+    command_buffer := state.frame_command_buffer;
+
+    color_attachment_info: VkRenderingAttachmentInfo;
+    color_attachment_info.imageView                 = state.swapchain_image_views[state.image_index];
+    color_attachment_info.imageLayout               = .VK_IMAGE_LAYOUT_ATTACHMENT_OPTIMAL;
+    color_attachment_info.loadOp                    = .VK_ATTACHMENT_LOAD_OP_CLEAR;
+    color_attachment_info.storeOp                   = .VK_ATTACHMENT_STORE_OP_STORE;
+    color_attachment_info.clearValue.color._float32 = [0.0, 0.0, 0.2, 1.0];
+
+    rendering_info: VkRenderingInfo;
+    rendering_info.renderArea           = { extent = state.swapchain_extent } ;
+    rendering_info.layerCount           = 1;
+    rendering_info.colorAttachmentCount = 1;
+    rendering_info.pColorAttachments    = *color_attachment_info;
+
+    vkCmdBeginRendering(command_buffer, *rendering_info);
+
+    current_pipeline: enum { NONE; COLOR; TEXT; TEXT_SUBPIXEL; } = .NONE;
+
+    // TODO(jt): Each time we change a texture or a pipeline, we have to flush and send new push constants.
+    // The matrix doesn't change throughout the frame and the texture index could be part of the instance data instead...
+    push_constants: Push_Constants;
+    // push_constants.projection_matrix = ; nocheckin
+    push_constants.texture_index = 0;
+
+    instance_buffer := *state.rect_instance_buffers[state.frame_index];
+    instance_buffer_data_start_index := instance_buffer.write_index;
+
+    /* nocheckin
+        vkCmdBindPipeline(command_buffer, .VK_PIPELINE_BIND_POINT_GRAPHICS, graphics_pipeline);
+        vkCmdBindDescriptorSets(command_buffer, .VK_PIPELINE_BIND_POINT_GRAPHICS, graphics_pipeline_layout, 0, 1, *texture_descriptor_set, 0, null);
+
+        vertex_buffer_offset: VkDeviceSize = 0;
+        vkCmdBindVertexBuffers(command_buffer, 0, 1, *buffer, *vertex_buffer_offset);
+        vkCmdBindIndexBuffer(command_buffer, buffer, cast(u64, vertex_buffer_size), .VK_INDEX_TYPE_UINT16);
+
+        vkCmdPushConstants(command_buffer, graphics_pipeline_layout, .VK_SHADER_STAGE_VERTEX_BIT, 0, size_of(VkDeviceAddress), *shader_data_buffers[frame_index].device_address);
+
+        vkCmdDrawIndexed(command_buffer, cast(u32, indices.count), INSTANCE_COUNT, 0, 0, 0);
+    */
+
+
+    // Bind the entire buffer once instead of rebinding it at various offsets. Draw commands will be doing the offsets.
+    {
+        bind_offset: u64 = 0;
+        vkCmdBindVertexBuffers(command_buffer, 0, 1, *instance_buffer.buffer, *bind_offset);
+    }
+
+    maybe_flush_recorded_instances :: (scope := #scope_caller) #expand {
+        if scope.current_pipeline != .NONE {
+            count := scope.instance_buffer.write_index - scope.instance_buffer_data_start_index;
+            if count > 0 {
+                vkCmdDraw(scope.command_buffer,
+                          6, cast(u32, count),
+                          0, cast(u32, scope.instance_buffer_data_start_index));
+            }
+        }
+    }
+
+    for render_commands {
+        if instance_buffer.write_index >= MAX_RECT_INSTANCES {
+            break;
+        }
+
+        // nocheckin push constants to change texture id
+
+        if #complete it.type == {
+            case .DRAW_COLOR_RECT; {
+                if current_pipeline != .COLOR {
+                    maybe_flush_recorded_instances();
+                    vkCmdBindPipeline(command_buffer, .VK_PIPELINE_BIND_POINT_GRAPHICS, state.color_pipeline);
+                    vkCmdPushConstants(command_buffer, state.color_pipeline_layout, .VK_SHADER_STAGE_VERTEX_BIT, 0, size_of(Push_Constants), *push_constants);
+
+                    instance_buffer_data_start_index = instance_buffer.write_index;
+
+                    current_pipeline = .COLOR;
+                }
+
+                rect_instance := cast(*Rect_Instance, instance_buffer.allocation_info.pMappedData) + instance_buffer.write_index;
+                rect_instance.rect         = { it.rect.x0, it.rect.y0, it.rect.x1, it.rect.y1 };
+                rect_instance.texture_rect = {};
+                rect_instance.color        = it.color;
+
+                instance_buffer.write_index += 1;
+            }
+            case .DRAW_TEXT; {
+                if push_constants.texture_index != it.texture_id {
+                    maybe_flush_recorded_instances();
+
+                    push_constants.texture_index = it.texture_id;
+                    // TODO(jt): Update just the texture id!
+                    vkCmdPushConstants(command_buffer, state.text_pipeline_layout, .VK_SHADER_STAGE_VERTEX_BIT, 0, size_of(Push_Constants), *push_constants);
+                }
+
+                if current_pipeline != .TEXT {
+                    maybe_flush_recorded_instances();
+                    vkCmdBindPipeline(command_buffer, .VK_PIPELINE_BIND_POINT_GRAPHICS, state.text_pipeline);
+                    // TODO(jt): Could we just bind this once? It requires a pipeline layout to bind, but maybe they are
+                    // all compabible for purposes of binding this and we could just use any of them?
+                    vkCmdBindDescriptorSets(command_buffer, .VK_PIPELINE_BIND_POINT_GRAPHICS, state.text_pipeline_layout, 0, 1, *state.texture_descriptor_set, 0, null);
+                    vkCmdPushConstants(command_buffer, state.text_pipeline_layout, .VK_SHADER_STAGE_VERTEX_BIT, 0, size_of(Push_Constants), *push_constants);
+
+                    instance_buffer_data_start_index = instance_buffer.write_index;
+
+                    current_pipeline = .TEXT;
+                }
+
+                rect_instance := cast(*Rect_Instance, instance_buffer.allocation_info.pMappedData) + instance_buffer.write_index;
+                rect_instance.rect         = { it.rect.x0, it.rect.y0, it.rect.x1, it.rect.y1 };
+                rect_instance.texture_rect = {};
+                rect_instance.color        = it.color;
+
+                instance_buffer.write_index += 1;
+            }
+            case .DRAW_TEXT_SUBPIXEL; {
+                if push_constants.texture_index != it.texture_id {
+                    maybe_flush_recorded_instances();
+
+                    push_constants.texture_index = it.texture_id;
+                    // TODO(jt): Update just the texture id!
+                    vkCmdPushConstants(command_buffer, state.text_subpixel_pipeline_layout, .VK_SHADER_STAGE_VERTEX_BIT, 0, size_of(Push_Constants), *push_constants);
+                }
+
+                if current_pipeline != .TEXT_SUBPIXEL {
+                    maybe_flush_recorded_instances();
+                    vkCmdBindPipeline(command_buffer, .VK_PIPELINE_BIND_POINT_GRAPHICS, state.text_subpixel_pipeline);
+                    // TODO(jt): Could we just bind this once? It requires a pipeline layout to bind, but maybe they are
+                    // all compabible for purposes of binding this and we could just use any of them?
+                    vkCmdBindDescriptorSets(command_buffer, .VK_PIPELINE_BIND_POINT_GRAPHICS, state.text_subpixel_pipeline_layout, 0, 1, *state.texture_descriptor_set, 0, null);
+                    vkCmdPushConstants(command_buffer, state.text_subpixel_pipeline_layout, .VK_SHADER_STAGE_VERTEX_BIT, 0, size_of(Push_Constants), *push_constants);
+
+                    instance_buffer_data_start_index = instance_buffer.write_index;
+
+                    current_pipeline = .TEXT_SUBPIXEL;
+                }
+
+                rect_instance := cast(*Rect_Instance, instance_buffer.allocation_info.pMappedData) + instance_buffer.write_index;
+                rect_instance.rect         = { it.rect.x0, it.rect.y0, it.rect.x1, it.rect.y1 };
+                rect_instance.texture_rect = {};
+                rect_instance.color        = it.color;
+
+                instance_buffer.write_index += 1;
+            }
+            case .SET_SCISSOR; {
+                offset  := VkOffset2D.{ cast(s32, it.rect.x0), cast(s32, it.rect.y0) };
+                extent  := VkExtent2D.{ cast(u32, it.rect.x1 - it.rect.x0), cast(u32, it.rect.y1 - it.rect.y0) };
+                scissor := VkRect2D.{ offset, extent };
+                vkCmdSetScissor(command_buffer, 0, 1, *scissor);
+            }
+        }
+    }
+
+    maybe_flush_recorded_instances();
+
+    vkCmdEndRendering(command_buffer);
 }
 
 #scope_file
@@ -647,15 +979,24 @@ Renderer_State :: struct {
     image_acquired_semaphores:  [MAX_FRAMES_IN_FLIGHT] VkSemaphore;
     render_complete_semaphores: [..] VkSemaphore;
     command_buffers:            [MAX_FRAMES_IN_FLIGHT] VkCommandBuffer;
-    
+
     rect_instance_buffers: [MAX_FRAMES_IN_FLIGHT] Instance_Buffer;
-    
+
     texture_descriptor_set: VkDescriptorSet;
     textures: [..] Texture;
 
-    color_pipeline:         VkPipeline;
-    text_pipeline:          VkPipeline;
-    text_subpixel_pipeline: VkPipeline;
+    // TODO(jt): If we could do dynamic blend state, we could be truly dynamic with just a single pipeline,
+    // the texture id being a part of the instance data we send to the gpu.
+    color_pipeline_layout:         VkPipelineLayout;
+    color_pipeline:                VkPipeline;
+    text_pipeline_layout:          VkPipelineLayout;
+    text_pipeline:                 VkPipeline;
+    text_subpixel_pipeline_layout: VkPipelineLayout;
+    text_subpixel_pipeline:        VkPipeline;
+
+    frame_command_buffer:  VkCommandBuffer;
+    frame_index: u64;
+    image_index: u32;
 }
 
 
@@ -666,7 +1007,9 @@ Push_Constants :: struct {
 
 Rect_Instance :: struct {
     rect:         Vector4;
-    texture_rect: Vector4; // Possibly unused, but there are but a few textureless rects and this way they are all the same size.
+    texture_rect: Vector4; // Possibly unused
+    // TODO(jt): Consider sending texture_id with and be truly bindless? Do this if we can enable some
+    // bounds checking or at least buffer robustness on the shader.
     color:        Vector4;
 }
 
@@ -674,16 +1017,33 @@ Instance_Buffer :: struct {
     buffer: VkBuffer;
     allocation: VmaAllocation;
     allocation_info: VmaAllocationInfo;
+
+    write_index: s64; // Counts in instances, not bytes. Reset before reuse.
 }
 
 Texture :: struct {
     dummy: u32;
 }
 
-check :: (result: VkResult, scope := #scope_caller) #expand {
+check :: (result: VkResult) #expand {
+    // nocheckin decide what to do here
+    if result != .VK_SUCCESS {
+        log_error("Vulkan returned error: %", result);
+    }
+}
+
+check_init :: (result: VkResult) #expand {
     if result != .VK_SUCCESS {
         log_error("Vulkan returned error: %", result);
         return,invoker false;
+    }
+}
+
+check_swapchain :: (result: VkResult, out_of_date: *bool) #expand {
+    if result == .VK_ERROR_OUT_OF_DATE_KHR || result == .VK_SUBOPTIMAL_KHR {
+        out_of_date.* = true;
+    } else if result != .VK_SUCCESS {
+        log_error("Vulkan returned error: %", result);
     }
 }
 

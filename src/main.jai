@@ -184,6 +184,7 @@ Clipboard      :: #import "Clipboard";
 Editor         :: #import,file "editor/editor.jai"()(VERSION_MAJOR, VERSION_MINOR, VERSION_PATCH, BUILD_TIMESTAMP, SANITY);
 
 U32_MAX :: Math.U32_MAX;
+U64_MAX :: Math.U64_MAX;
 floor   :: Math.floor;
 Matrix4 :: Math.Matrix4;
 
