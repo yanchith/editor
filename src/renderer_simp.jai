@@ -275,7 +275,7 @@ renderer_simp_draw :: (render_commands: [] Editor.Render_Command) {
 
                         // immediate_set_shader enables GL_BLEND for us, but sets up the default blend func:
                         //
-                        //   SRC * src_alpha, DST * (1 - dst_alpha)
+                        //   SRC * src_alpha, DST * (1 - src_alpha)
                         //
                         // For subpixel rendering, we override that to use the per-channel blend weights from the shader.
                         // (Note the 1 in SRC1, which referes to index 1 of the shader output.)

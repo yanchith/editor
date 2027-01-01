@@ -206,7 +206,8 @@ renderer_vulkan_init :: (window: Window_Type, window_width: s32, window_height: 
     allocator_vulkan_functions.vkGetDeviceProcAddr   = vkGetDeviceProcAddr;
 
     allocator_create_info: VmaAllocatorCreateInfo;
-    allocator_create_info.flags            = .VMA_ALLOCATOR_CREATE_BUFFER_DEVICE_ADDRESS_BIT;
+    // Enable if we need BDA.
+    // allocator_create_info.flags            = .VMA_ALLOCATOR_CREATE_BUFFER_DEVICE_ADDRESS_BIT;
     allocator_create_info.physicalDevice   = physical_device;
     allocator_create_info.device           = device;
     allocator_create_info.pVulkanFunctions = *allocator_vulkan_functions;
@@ -499,10 +500,10 @@ renderer_vulkan_init :: (window: Window_Type, window_width: s32, window_height: 
         color_blend_attachment_state: VkPipelineColorBlendAttachmentState;
         color_blend_attachment_state.blendEnable         = VK_TRUE;
         color_blend_attachment_state.srcColorBlendFactor = .VK_BLEND_FACTOR_SRC_ALPHA;
-        color_blend_attachment_state.dstColorBlendFactor = .VK_BLEND_FACTOR_DST_ALPHA;
+        color_blend_attachment_state.dstColorBlendFactor = .VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA;
         color_blend_attachment_state.colorBlendOp        = .VK_BLEND_OP_ADD;
         color_blend_attachment_state.srcAlphaBlendFactor = .VK_BLEND_FACTOR_SRC_ALPHA;
-        color_blend_attachment_state.dstAlphaBlendFactor = .VK_BLEND_FACTOR_DST_ALPHA;
+        color_blend_attachment_state.dstAlphaBlendFactor = .VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA;
         color_blend_attachment_state.alphaBlendOp        = .VK_BLEND_OP_ADD;
         color_blend_attachment_state.colorWriteMask      = .VK_COLOR_COMPONENT_R_BIT | .VK_COLOR_COMPONENT_G_BIT | .VK_COLOR_COMPONENT_B_BIT | .VK_COLOR_COMPONENT_A_BIT;
 
@@ -596,10 +597,10 @@ renderer_vulkan_init :: (window: Window_Type, window_width: s32, window_height: 
         color_blend_attachment_state: VkPipelineColorBlendAttachmentState;
         color_blend_attachment_state.blendEnable         = VK_TRUE;
         color_blend_attachment_state.srcColorBlendFactor = .VK_BLEND_FACTOR_SRC_ALPHA;
-        color_blend_attachment_state.dstColorBlendFactor = .VK_BLEND_FACTOR_DST_ALPHA;
+        color_blend_attachment_state.dstColorBlendFactor = .VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA;
         color_blend_attachment_state.colorBlendOp        = .VK_BLEND_OP_ADD;
         color_blend_attachment_state.srcAlphaBlendFactor = .VK_BLEND_FACTOR_SRC_ALPHA;
-        color_blend_attachment_state.dstAlphaBlendFactor = .VK_BLEND_FACTOR_DST_ALPHA;
+        color_blend_attachment_state.dstAlphaBlendFactor = .VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA;
         color_blend_attachment_state.alphaBlendOp        = .VK_BLEND_OP_ADD;
         color_blend_attachment_state.colorWriteMask      = .VK_COLOR_COMPONENT_R_BIT | .VK_COLOR_COMPONENT_G_BIT | .VK_COLOR_COMPONENT_B_BIT | .VK_COLOR_COMPONENT_A_BIT;
 
@@ -693,12 +694,11 @@ renderer_vulkan_init :: (window: Window_Type, window_width: s32, window_height: 
 
         color_blend_attachment_state: VkPipelineColorBlendAttachmentState;
         color_blend_attachment_state.blendEnable         = VK_TRUE;
-        // nocheckin dual source blending
-        color_blend_attachment_state.srcColorBlendFactor = .VK_BLEND_FACTOR_SRC_ALPHA;
-        color_blend_attachment_state.dstColorBlendFactor = .VK_BLEND_FACTOR_DST_ALPHA;
+        color_blend_attachment_state.srcColorBlendFactor = .VK_BLEND_FACTOR_SRC1_COLOR;
+        color_blend_attachment_state.dstColorBlendFactor = .VK_BLEND_FACTOR_ONE_MINUS_SRC1_COLOR;
         color_blend_attachment_state.colorBlendOp        = .VK_BLEND_OP_ADD;
-        color_blend_attachment_state.srcAlphaBlendFactor = .VK_BLEND_FACTOR_SRC_ALPHA;
-        color_blend_attachment_state.dstAlphaBlendFactor = .VK_BLEND_FACTOR_DST_ALPHA;
+        color_blend_attachment_state.srcAlphaBlendFactor = .VK_BLEND_FACTOR_SRC1_ALPHA;
+        color_blend_attachment_state.dstAlphaBlendFactor = .VK_BLEND_FACTOR_ONE_MINUS_SRC1_ALPHA;
         color_blend_attachment_state.alphaBlendOp        = .VK_BLEND_OP_ADD;
         color_blend_attachment_state.colorWriteMask      = .VK_COLOR_COMPONENT_R_BIT | .VK_COLOR_COMPONENT_G_BIT | .VK_COLOR_COMPONENT_B_BIT | .VK_COLOR_COMPONENT_A_BIT;
 
