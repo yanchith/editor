@@ -531,6 +531,202 @@ renderer_vulkan_init :: (window: Window_Type, window_width: s32, window_height: 
 
         check_init(vkCreateGraphicsPipelines(device, VK_NULL_HANDLE, 1, *graphics_pipeline_create_info, null, *color_pipeline));
     }
+    
+    text_pipeline_layout: VkPipelineLayout;
+    text_pipeline: VkPipeline;
+    {
+        success: bool;
+        success=, vs_spirv := load_spirv("text.vert",, temp);
+        if !success {
+            return false;
+        }
+
+        success=, fs_spirv := load_spirv("text.frag",, temp);
+        if !success {
+            return false;
+        }
+
+        vs_module_create_info: VkShaderModuleCreateInfo;
+        vs_module_create_info.codeSize = cast(u64, vs_spirv.count * size_of(u32));
+        vs_module_create_info.pCode    = vs_spirv.data;
+
+        vs_module: VkShaderModule;
+        check_init(vkCreateShaderModule(device, *vs_module_create_info, null, *vs_module));
+
+        fs_module_create_info: VkShaderModuleCreateInfo;
+        fs_module_create_info.codeSize = cast(u64, fs_spirv.count * size_of(u32));
+        fs_module_create_info.pCode    = fs_spirv.data;
+
+        fs_module: VkShaderModule;
+        check_init(vkCreateShaderModule(device, *fs_module_create_info, null, *fs_module));
+
+        pipeline_layout_create_info: VkPipelineLayoutCreateInfo;
+        pipeline_layout_create_info.setLayoutCount         = 1;
+        pipeline_layout_create_info.pSetLayouts            = *texture_descriptor_set_layout;
+        pipeline_layout_create_info.pushConstantRangeCount = 1;
+        pipeline_layout_create_info.pPushConstantRanges    = *pipeline_push_constant_range;
+
+        check_init(vkCreatePipelineLayout(device, *pipeline_layout_create_info, null, *text_pipeline_layout));
+
+        input_assembly_state: VkPipelineInputAssemblyStateCreateInfo;
+        input_assembly_state.topology = .VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST;
+
+        shader_stages: [2] VkPipelineShaderStageCreateInfo = [
+            { stage = .VK_SHADER_STAGE_VERTEX_BIT,   module = vs_module, pName = "main" },
+            { stage = .VK_SHADER_STAGE_FRAGMENT_BIT, module = fs_module, pName = "main" },
+        ];
+
+        viewport_state: VkPipelineViewportStateCreateInfo;
+        viewport_state.viewportCount = 1;
+        viewport_state.scissorCount  = 1;
+
+        dynamic_states: [2] VkDynamicState = [
+            .VK_DYNAMIC_STATE_VIEWPORT,
+            .VK_DYNAMIC_STATE_SCISSOR,
+        ];
+
+        dynamic_state: VkPipelineDynamicStateCreateInfo;
+        dynamic_state.dynamicStateCount = cast(u32, dynamic_states.count);
+        dynamic_state.pDynamicStates = dynamic_states.data;
+
+        rendering_create_info: VkPipelineRenderingCreateInfo;
+        rendering_create_info.colorAttachmentCount    = 1;
+        rendering_create_info.pColorAttachmentFormats = *swapchain_image_format;
+
+        color_blend_attachment_state: VkPipelineColorBlendAttachmentState;
+        color_blend_attachment_state.blendEnable         = VK_TRUE;
+        color_blend_attachment_state.srcColorBlendFactor = .VK_BLEND_FACTOR_SRC_ALPHA;
+        color_blend_attachment_state.dstColorBlendFactor = .VK_BLEND_FACTOR_DST_ALPHA;
+        color_blend_attachment_state.colorBlendOp        = .VK_BLEND_OP_ADD;
+        color_blend_attachment_state.srcAlphaBlendFactor = .VK_BLEND_FACTOR_SRC_ALPHA;
+        color_blend_attachment_state.dstAlphaBlendFactor = .VK_BLEND_FACTOR_DST_ALPHA;
+        color_blend_attachment_state.alphaBlendOp        = .VK_BLEND_OP_ADD;
+        color_blend_attachment_state.colorWriteMask      = .VK_COLOR_COMPONENT_R_BIT | .VK_COLOR_COMPONENT_G_BIT | .VK_COLOR_COMPONENT_B_BIT | .VK_COLOR_COMPONENT_A_BIT;
+
+        color_blend_state: VkPipelineColorBlendStateCreateInfo;
+        color_blend_state.attachmentCount = 1;
+        color_blend_state.pAttachments = *color_blend_attachment_state;
+
+        rasterization_state: VkPipelineRasterizationStateCreateInfo;
+        rasterization_state.lineWidth = 1.0;
+
+        multisample_state: VkPipelineMultisampleStateCreateInfo;
+        multisample_state.rasterizationSamples = .VK_SAMPLE_COUNT_1_BIT;
+
+        graphics_pipeline_create_info: VkGraphicsPipelineCreateInfo;
+        graphics_pipeline_create_info.pNext               = *rendering_create_info;
+        graphics_pipeline_create_info.stageCount          = 2;
+        graphics_pipeline_create_info.pStages             = shader_stages.data;
+        graphics_pipeline_create_info.pVertexInputState   = *pipeline_vertex_input_state;
+        graphics_pipeline_create_info.pInputAssemblyState = *input_assembly_state;
+        graphics_pipeline_create_info.pViewportState      = *viewport_state;
+        graphics_pipeline_create_info.pRasterizationState = *rasterization_state;
+        graphics_pipeline_create_info.pMultisampleState   = *multisample_state;
+        graphics_pipeline_create_info.pColorBlendState    = *color_blend_state;
+        graphics_pipeline_create_info.pDynamicState       = *dynamic_state;
+        graphics_pipeline_create_info.layout              = color_pipeline_layout;
+
+        check_init(vkCreateGraphicsPipelines(device, VK_NULL_HANDLE, 1, *graphics_pipeline_create_info, null, *text_pipeline));
+    }
+    
+    text_subpixel_pipeline_layout: VkPipelineLayout;
+    text_subpixel_pipeline: VkPipeline;
+    {
+        success: bool;
+        success=, vs_spirv := load_spirv("text.vert",, temp);
+        if !success {
+            return false;
+        }
+
+        success=, fs_spirv := load_spirv("text.frag",, temp);
+        if !success {
+            return false;
+        }
+
+        vs_module_create_info: VkShaderModuleCreateInfo;
+        vs_module_create_info.codeSize = cast(u64, vs_spirv.count * size_of(u32));
+        vs_module_create_info.pCode    = vs_spirv.data;
+
+        vs_module: VkShaderModule;
+        check_init(vkCreateShaderModule(device, *vs_module_create_info, null, *vs_module));
+
+        fs_module_create_info: VkShaderModuleCreateInfo;
+        fs_module_create_info.codeSize = cast(u64, fs_spirv.count * size_of(u32));
+        fs_module_create_info.pCode    = fs_spirv.data;
+
+        fs_module: VkShaderModule;
+        check_init(vkCreateShaderModule(device, *fs_module_create_info, null, *fs_module));
+
+        pipeline_layout_create_info: VkPipelineLayoutCreateInfo;
+        pipeline_layout_create_info.setLayoutCount         = 1;
+        pipeline_layout_create_info.pSetLayouts            = *texture_descriptor_set_layout;
+        pipeline_layout_create_info.pushConstantRangeCount = 1;
+        pipeline_layout_create_info.pPushConstantRanges    = *pipeline_push_constant_range;
+
+        check_init(vkCreatePipelineLayout(device, *pipeline_layout_create_info, null, *text_subpixel_pipeline_layout));
+
+        input_assembly_state: VkPipelineInputAssemblyStateCreateInfo;
+        input_assembly_state.topology = .VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST;
+
+        shader_stages: [2] VkPipelineShaderStageCreateInfo = [
+            { stage = .VK_SHADER_STAGE_VERTEX_BIT,   module = vs_module, pName = "main" },
+            { stage = .VK_SHADER_STAGE_FRAGMENT_BIT, module = fs_module, pName = "main" },
+        ];
+
+        viewport_state: VkPipelineViewportStateCreateInfo;
+        viewport_state.viewportCount = 1;
+        viewport_state.scissorCount  = 1;
+
+        dynamic_states: [2] VkDynamicState = [
+            .VK_DYNAMIC_STATE_VIEWPORT,
+            .VK_DYNAMIC_STATE_SCISSOR,
+        ];
+
+        dynamic_state: VkPipelineDynamicStateCreateInfo;
+        dynamic_state.dynamicStateCount = cast(u32, dynamic_states.count);
+        dynamic_state.pDynamicStates = dynamic_states.data;
+
+        rendering_create_info: VkPipelineRenderingCreateInfo;
+        rendering_create_info.colorAttachmentCount    = 1;
+        rendering_create_info.pColorAttachmentFormats = *swapchain_image_format;
+        // nocheckin color attachment for dual source blending?
+
+        color_blend_attachment_state: VkPipelineColorBlendAttachmentState;
+        color_blend_attachment_state.blendEnable         = VK_TRUE;
+        // nocheckin dual source blending
+        color_blend_attachment_state.srcColorBlendFactor = .VK_BLEND_FACTOR_SRC_ALPHA;
+        color_blend_attachment_state.dstColorBlendFactor = .VK_BLEND_FACTOR_DST_ALPHA;
+        color_blend_attachment_state.colorBlendOp        = .VK_BLEND_OP_ADD;
+        color_blend_attachment_state.srcAlphaBlendFactor = .VK_BLEND_FACTOR_SRC_ALPHA;
+        color_blend_attachment_state.dstAlphaBlendFactor = .VK_BLEND_FACTOR_DST_ALPHA;
+        color_blend_attachment_state.alphaBlendOp        = .VK_BLEND_OP_ADD;
+        color_blend_attachment_state.colorWriteMask      = .VK_COLOR_COMPONENT_R_BIT | .VK_COLOR_COMPONENT_G_BIT | .VK_COLOR_COMPONENT_B_BIT | .VK_COLOR_COMPONENT_A_BIT;
+
+        color_blend_state: VkPipelineColorBlendStateCreateInfo;
+        color_blend_state.attachmentCount = 1;
+        color_blend_state.pAttachments = *color_blend_attachment_state;
+
+        rasterization_state: VkPipelineRasterizationStateCreateInfo;
+        rasterization_state.lineWidth = 1.0;
+
+        multisample_state: VkPipelineMultisampleStateCreateInfo;
+        multisample_state.rasterizationSamples = .VK_SAMPLE_COUNT_1_BIT;
+
+        graphics_pipeline_create_info: VkGraphicsPipelineCreateInfo;
+        graphics_pipeline_create_info.pNext               = *rendering_create_info;
+        graphics_pipeline_create_info.stageCount          = 2;
+        graphics_pipeline_create_info.pStages             = shader_stages.data;
+        graphics_pipeline_create_info.pVertexInputState   = *pipeline_vertex_input_state;
+        graphics_pipeline_create_info.pInputAssemblyState = *input_assembly_state;
+        graphics_pipeline_create_info.pViewportState      = *viewport_state;
+        graphics_pipeline_create_info.pRasterizationState = *rasterization_state;
+        graphics_pipeline_create_info.pMultisampleState   = *multisample_state;
+        graphics_pipeline_create_info.pColorBlendState    = *color_blend_state;
+        graphics_pipeline_create_info.pDynamicState       = *dynamic_state;
+        graphics_pipeline_create_info.layout              = color_pipeline_layout;
+
+        check_init(vkCreateGraphicsPipelines(device, VK_NULL_HANDLE, 1, *graphics_pipeline_create_info, null, *text_subpixel_pipeline));
+    }
 
     state := *renderer_state;
 
@@ -561,6 +757,13 @@ renderer_vulkan_init :: (window: Window_Type, window_width: s32, window_height: 
 
     state.texture_descriptor_set = texture_descriptor_set;
     state.textures.allocator     = arena_allocator(arena);
+    
+    state.color_pipeline_layout         = color_pipeline_layout;
+    state.color_pipeline                = color_pipeline;
+    state.text_pipeline_layout          = text_pipeline_layout;
+    state.text_pipeline                 = text_pipeline;
+    state.text_subpixel_pipeline_layout = text_subpixel_pipeline_layout;
+    state.text_subpixel_pipeline        = text_subpixel_pipeline;
 
     // nocheckin cleanup everything we created if we fail, unless there is a fallback renderer?
 
