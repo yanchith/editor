@@ -971,7 +971,8 @@ Renderer_State :: struct {
     textures: [..] Texture;
 
     // TODO(jt): If we could do dynamic blend state, we could be truly dynamic with just a single pipeline,
-    // the texture id being a part of the instance data we send to the gpu.
+    // the texture id being a part of the instance data we send to the gpu. Unfortunately that would require
+    // us to use VK_DYNAMIC_STATE_COLOR_BLEND_EQUATION_EXT, which would bump the baseline by a lot.
     color_pipeline_layout:         VkPipelineLayout;
     color_pipeline:                VkPipeline;
     text_pipeline_layout:          VkPipelineLayout;
