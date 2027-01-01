@@ -689,7 +689,7 @@ renderer_vulkan_init :: (window: Window_Type, window_width: s32, window_height: 
         rendering_create_info: VkPipelineRenderingCreateInfo;
         rendering_create_info.colorAttachmentCount    = 1;
         rendering_create_info.pColorAttachmentFormats = *swapchain_image_format;
-        // nocheckin color attachment for dual source blending?
+        // Dual source blending doesn't need a color attachment. The blend weight only exists temporarily and is not written.
 
         color_blend_attachment_state: VkPipelineColorBlendAttachmentState;
         color_blend_attachment_state.blendEnable         = VK_TRUE;
