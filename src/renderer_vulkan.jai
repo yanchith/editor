@@ -47,6 +47,7 @@ renderer_vulkan_init :: (window: Window_Type, window_width: s32, window_height: 
         array_add(*instance_extensions, VK_KHR_SURFACE_EXTENSION_NAME);
         array_add(*instance_extensions, VK_EXT_METAL_SURFACE_EXTENSION_NAME);
         // TODO(jt): @Cleanup Remove to see only the KosmicKrisp driver.
+        // Ideally we want to see both and pick KosmicKrisp, if available.
         array_add(*instance_extensions, VK_KHR_PORTABILITY_ENUMERATION_EXTENSION_NAME);
     } else {
         #assert false "Unsupported OS";
@@ -785,27 +786,13 @@ renderer_vulkan_draw :: (render_commands: [] Editor.Render_Command) {
     current_pipeline: enum { NONE; COLOR; TEXT; TEXT_SUBPIXEL; } = .NONE;
 
     // TODO(jt): Each time we change a texture or a pipeline, we have to flush and send new push constants.
-    // The matrix doesn't change throughout the frame and the texture index could be part of the instance data instead...
+    // The matrix doesn't change throughout the frame and the texture index could be part of the instance data, if we went bindless.
     push_constants: Push_Constants;
     // push_constants.projection_matrix = ; nocheckin
     push_constants.texture_index = 0;
 
     instance_buffer := *state.rect_instance_buffers[state.frame_index];
     instance_buffer_data_start_index := instance_buffer.write_index;
-
-    /* nocheckin
-        vkCmdBindPipeline(command_buffer, .VK_PIPELINE_BIND_POINT_GRAPHICS, graphics_pipeline);
-        vkCmdBindDescriptorSets(command_buffer, .VK_PIPELINE_BIND_POINT_GRAPHICS, graphics_pipeline_layout, 0, 1, *texture_descriptor_set, 0, null);
-
-        vertex_buffer_offset: VkDeviceSize = 0;
-        vkCmdBindVertexBuffers(command_buffer, 0, 1, *buffer, *vertex_buffer_offset);
-        vkCmdBindIndexBuffer(command_buffer, buffer, cast(u64, vertex_buffer_size), .VK_INDEX_TYPE_UINT16);
-
-        vkCmdPushConstants(command_buffer, graphics_pipeline_layout, .VK_SHADER_STAGE_VERTEX_BIT, 0, size_of(VkDeviceAddress), *shader_data_buffers[frame_index].device_address);
-
-        vkCmdDrawIndexed(command_buffer, cast(u32, indices.count), INSTANCE_COUNT, 0, 0, 0);
-    */
-
 
     // Bind the entire buffer once instead of rebinding it at various offsets. Draw commands will be doing the offsets.
     {
@@ -828,8 +815,6 @@ renderer_vulkan_draw :: (render_commands: [] Editor.Render_Command) {
         if instance_buffer.write_index >= MAX_RECT_INSTANCES {
             break;
         }
-
-        // nocheckin push constants to change texture id
 
         if #complete it.type == {
             case .DRAW_COLOR_RECT; {
