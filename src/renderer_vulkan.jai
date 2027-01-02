@@ -1039,7 +1039,9 @@ renderer_vulkan_draw :: (render_commands: [] Editor.Render_Command) {
         vkCmdBindVertexBuffers(command_buffer, 0, 1, *instance_buffer.buffer, *bind_offset);
     }
 
-    maybe_flush_recorded_instances :: (scope := #scope_caller) #expand {
+    // We call this at the end, and when a pipeline or texture changes. This is in theory for every command
+    // we process, but in practice there should be ~5 state transitions.
+    MaybeFlushRecordedInstances :: (scope := #scope_caller) #expand {
         if scope.current_pipeline != .NONE {
             count := scope.instance_buffer.write_index - scope.instance_buffer_data_start_index;
             if count > 0 {
@@ -1060,10 +1062,11 @@ renderer_vulkan_draw :: (render_commands: [] Editor.Render_Command) {
         if #complete it.type == {
             case .DRAW_COLOR_RECT; {
                 if current_pipeline != .COLOR {
-                    maybe_flush_recorded_instances();
+                    MaybeFlushRecordedInstances();
                     
                     vkCmdBindPipeline(command_buffer, .VK_PIPELINE_BIND_POINT_GRAPHICS, state.color_pipeline);
-                    // No need for the descriptor set here, and the push constants parts we care about were set at the top.
+                    // Unlike other transitions, we don't change the descriptor set and push constants here,
+                    // because this pipeline doesn't read the changed data.
 
                     current_pipeline = .COLOR;
                 }
@@ -1075,9 +1078,10 @@ renderer_vulkan_draw :: (render_commands: [] Editor.Render_Command) {
 
                 instance_buffer.write_index += 1;
             }
+            
             case .DRAW_TEXT; {
                 if push_constants.texture_index != it.texture_id {
-                    maybe_flush_recorded_instances();
+                    MaybeFlushRecordedInstances();
 
                     push_constants.texture_index = it.texture_id;
                     // TODO(jt): See :BindlessTextureIndex.
@@ -1086,7 +1090,7 @@ renderer_vulkan_draw :: (render_commands: [] Editor.Render_Command) {
                 }
 
                 if current_pipeline != .TEXT {
-                    maybe_flush_recorded_instances();
+                    MaybeFlushRecordedInstances();
                     
                     vkCmdBindPipeline(command_buffer, .VK_PIPELINE_BIND_POINT_GRAPHICS, state.text_pipeline);
                     // TODO(jt): Could we just bind this once? It requires a pipeline layout to bind, but maybe they are
@@ -1108,9 +1112,10 @@ renderer_vulkan_draw :: (render_commands: [] Editor.Render_Command) {
 
                 instance_buffer.write_index += 1;
             }
+            
             case .DRAW_TEXT_SUBPIXEL; {
                 if push_constants.texture_index != it.texture_id {
-                    maybe_flush_recorded_instances();
+                    MaybeFlushRecordedInstances();
 
                     push_constants.texture_index = it.texture_id;
                     // TODO(jt): See :BindlessTextureIndex.
@@ -1119,7 +1124,7 @@ renderer_vulkan_draw :: (render_commands: [] Editor.Render_Command) {
                 }
 
                 if current_pipeline != .TEXT_SUBPIXEL {
-                    maybe_flush_recorded_instances();
+                    MaybeFlushRecordedInstances();
                     
                     vkCmdBindPipeline(command_buffer, .VK_PIPELINE_BIND_POINT_GRAPHICS, state.text_subpixel_pipeline);
                     // TODO(jt): Could we just bind this once? It requires a pipeline layout to bind, but maybe they are
@@ -1139,6 +1144,7 @@ renderer_vulkan_draw :: (render_commands: [] Editor.Render_Command) {
 
                 instance_buffer.write_index += 1;
             }
+            
             case .SET_SCISSOR; {
                 offset  := VkOffset2D.{ cast(s32, it.rect.x0), cast(s32, it.rect.y0) };
                 extent  := VkExtent2D.{ cast(u32, it.rect.x1 - it.rect.x0), cast(u32, it.rect.y1 - it.rect.y0) };
@@ -1148,7 +1154,7 @@ renderer_vulkan_draw :: (render_commands: [] Editor.Render_Command) {
         }
     }
 
-    maybe_flush_recorded_instances();
+    MaybeFlushRecordedInstances();
 
     vkCmdEndRendering(command_buffer);
 }
@@ -1242,7 +1248,7 @@ Rect_Instance :: struct {
     rect:         Vector4;
     texture_rect: Vector4; // Possibly unused
     // TODO(jt): :BindlessTextureIndex Consider sending texture_index here and be truly bindless?
-    // Do this if we can enable some bounds checking or at least buffer robustness on the shader.
+    // Do this if we can enable some bounds checking or buffer robustness.
     color:        Vector4;
 }
 
