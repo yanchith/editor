@@ -2,7 +2,7 @@ renderer_vulkan_init :: (window: Window_Type, window_width: s32, window_height: 
     #if OS == .WINDOWS {
         vulkan_library := LoadLibraryA("vulkan-1.dll");
         if !vulkan_library {
-            log_error("Could not load Vulkan dynamic library");
+            log_error("Could not load Vulkan library");
             return false;
         }
 
@@ -11,12 +11,12 @@ renderer_vulkan_init :: (window: Window_Type, window_width: s32, window_height: 
         // This is for development only! We are not shipping MoltenVK/KosmicKrisp with the editor.
         vulkan_library := dlopen("libvulkan.1.dylib", RTLD_NOW | RTLD_LOCAL);
         if !vulkan_library {
-            log("Falling back to VulkanSDK Vulkan dynamic library");
+            log("Falling back to VulkanSDK Vulkan library");
             vulkan_library = dlopen("/usr/local/lib/libvulkan.1.dylib", RTLD_NOW | RTLD_LOCAL);
         }
 
         if !vulkan_library {
-            log_error("Could not load Vulkan dynamic library");
+            log_error("Could not load Vulkan library");
             return false;
         }
 
@@ -24,11 +24,20 @@ renderer_vulkan_init :: (window: Window_Type, window_width: s32, window_height: 
     } else {
         #assert false "Unsupported OS";
     }
-
-    APPLICATION_NAME :: "editor";
-
+    
+    instance_api_version := VK_API_VERSION_1_0;;
+    if vkEnumerateInstanceVersion {
+        result := vkEnumerateInstanceVersion(*instance_api_version);
+        if result == .VK_SUCCESS {
+            if instance_api_version < VK_API_VERSION_1_3 {
+                log_error("This machine does not support Vulkan 1.3. Try installing newer drivers.");
+                return false;
+            }
+        }
+    }
+    
     application_info: VkApplicationInfo;
-    application_info.pApplicationName = APPLICATION_NAME;
+    application_info.pApplicationName = "editor";
     application_info.apiVersion       = VK_API_VERSION_1_3;
 
     instance_layers: [..] *u8;
@@ -71,7 +80,7 @@ renderer_vulkan_init :: (window: Window_Type, window_width: s32, window_height: 
     check_init(vkEnumeratePhysicalDevices(instance, *physical_device_count, null));
 
     physical_devices: [..] VkPhysicalDevice;
-    physical_devices.allocator = temp; // We won't be needing these once we pick a suitable device.
+    physical_devices.allocator = temp;
     array_resize(*physical_devices, physical_device_count);
     check_init(vkEnumeratePhysicalDevices(instance, *physical_device_count, physical_devices.data));
 
@@ -82,14 +91,26 @@ renderer_vulkan_init :: (window: Window_Type, window_width: s32, window_height: 
         for physical_devices {
             physical_device_properties: VkPhysicalDeviceProperties2;
             vkGetPhysicalDeviceProperties2(it, *physical_device_properties);
+            
+            properties := physical_device_properties.properties;
 
-            device_name := to_string(physical_device_properties.properties.deviceName);
-            device_type := physical_device_properties.properties.deviceType;
+            name        := to_string(properties.deviceName);
+            type        := properties.deviceType;
+            api_version := properties.apiVersion;
 
-            log("Found physical device [%]: %, %", it_index, device_name, device_type);
+            log("Found physical device [%]: %, %, Vulkan API version %.%.%.%",
+                it_index, name, type,
+                VK_API_VERSION_VARIANT(api_version),
+                VK_API_VERSION_MAJOR(api_version),
+                VK_API_VERSION_MINOR(api_version),
+                VK_API_VERSION_PATCH(api_version));
+            
+            if api_version < VK_API_VERSION_1_3 {
+                continue;
+            }
 
             score: s64;
-            if device_type == {
+            if type == {
                 case .VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU;    score = 9000;
                 case .VK_PHYSICAL_DEVICE_TYPE_INTEGRATED_GPU;  score = 420;
                 case .VK_PHYSICAL_DEVICE_TYPE_VIRTUAL_GPU;     score = 69;
@@ -98,7 +119,7 @@ renderer_vulkan_init :: (window: Window_Type, window_width: s32, window_height: 
                 case;                                          score = 1;
             }
 
-            if score > best_physical_device_score {
+            if score >= best_physical_device_score {
                 best_physical_device_index = it_index;
                 best_physical_device_score = score;
             }
@@ -118,17 +139,25 @@ renderer_vulkan_init :: (window: Window_Type, window_width: s32, window_height: 
     vkGetPhysicalDeviceProperties2(physical_device, *physical_device_properties);
 
     {
-        name := to_string(physical_device_properties.properties.deviceName);
-        type := physical_device_properties.properties.deviceType;
+        properties := physical_device_properties.properties;
+        
+        name        := to_string(properties.deviceName);
+        type        := properties.deviceType;
+        api_version := properties.apiVersion;
 
-        log("Selected physical device [%]: %, %", physical_device_index, name, type);
+        log("Selected physical device [%]: %, %, Vulkan API version %.%.%.%",
+            physical_device_index, name, type,
+            VK_API_VERSION_VARIANT(api_version),
+            VK_API_VERSION_MAJOR(api_version),
+            VK_API_VERSION_MINOR(api_version),
+            VK_API_VERSION_PATCH(api_version));
     }
 
     queue_family_count: u32;
     vkGetPhysicalDeviceQueueFamilyProperties(physical_device, *queue_family_count, null);
 
     queue_families: [..] VkQueueFamilyProperties;
-    queue_families.allocator = temp; // We won't be needing this array once we pick a suitable queue.
+    queue_families.allocator = temp;
     array_resize(*queue_families, queue_family_count);
     vkGetPhysicalDeviceQueueFamilyProperties(physical_device, *queue_family_count, queue_families.data);
 
