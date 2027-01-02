@@ -154,7 +154,8 @@ renderer_simp_update_texture_rgba8unorm :: (texture_id: Editor.Texture_ID, data:
 renderer_simp_begin_frame :: (clear_color: Vector4) {
     ProfileZone("renderer_simp_begin_frame");
 
-    // TODO(jt): @Bug On Windows, when a window is resized, we clear the the old surface here.
+    // TODO(jt): @Bug On both Windows and macOS, when a window is resized,
+    // we clear the the old surface here. Is this a Simp bug?
     Simp.clear_render_target(clear_color.x, clear_color.y, clear_color.z, clear_color.w);
 }
 
@@ -171,7 +172,7 @@ renderer_simp_submit_frame :: () {
     //
     // More discussion here: https://github.com/glfw/glfw/issues/2733
     //
-    // UPDATE: Could this be the cold-start stutter we are experiencing after a period of editor inactivity?
+    // UPDATE: Could this be the cause of the cold-start stutter we are experiencing after a period of editor inactivity?
     // But then we have a choice between high power consumption and stutter, because I found no other way to VSync
     // that actually does something.
     //
