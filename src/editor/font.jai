@@ -11,12 +11,13 @@ Font :: struct {
     arena: *Arena;
     arena_mark: Arena_Mark;
 
-    texture_id: Texture_ID;
-
     // These options can be reset with reset_for_options.
     pixel_height: s32;
     line_height_multiplier: f32;
     subpixel: bool;
+
+    atlas_texture_id: Texture_ID;
+    atlas_subpixel_texture_id: Texture_ID;
 
     //
     // Font info stuff.
@@ -115,13 +116,20 @@ Glyph_Entry :: struct {
 // some allocations, they won't be popped, but you should not use it after passing it to the font.
 //
 // TOOD(jt): Also be able to load font variants from a font collection.
-make_font :: (arena: *Arena, ttf_regular: [] u8, ttf_bold: [] u8, ttf_italic: [] u8, ttf_bold_italic: [] u8, texture_id: Texture_ID, pixel_height: s32, line_height_multiplier: f32, subpixel: bool) -> Font {
+make_font :: (arena: *Arena,
+              ttf_regular: [] u8, ttf_bold: [] u8, ttf_italic: [] u8, ttf_bold_italic: [] u8,
+              atlas_texture_id: Texture_ID, atlas_subpixel_texture_id: Texture_ID,
+              pixel_height: s32, line_height_multiplier: f32, subpixel: bool) -> Font
+{
     ProfileZone("make_font");
 
     font: Font;
     font.arena      = arena;
     font.arena_mark = arena_get_mark(arena); // So that we don't hose whatever else is stored in there when we reset.
-    font.texture_id = texture_id;
+
+    font.atlas_texture_id          = atlas_texture_id;
+    font.atlas_subpixel_texture_id = atlas_subpixel_texture_id;
+
     // pixel_height assigned in font_reset_for_options.
 
     error: FT_Error;
@@ -344,6 +352,8 @@ _font_layout_and_draw_text :: (font: *Font, text: string,
     ProfileZone("font_layout_and_draw_text");
 
     ft_load_target := cast(s32, ifx font.subpixel then FT_Load_Target.LCD else FT_Load_Target.NORMAL);
+    render_command_type := ifx font.subpixel then Render_Command_Type.DRAW_TEXT_SUBPIXEL else .DRAW_TEXT;
+    render_texture_id   := ifx font.subpixel then font.atlas_subpixel_texture_id else font.atlas_texture_id;
 
     style_range_index: s64 = 0;
     invert_range_index: s64 = 0;
@@ -577,7 +587,7 @@ _font_layout_and_draw_text :: (font: *Font, text: string,
         // it if ends up being discarded anyway.
         if rect_intersects_rect(scissor_rect, r) {
             command := array_add(render_commands);
-            command.type = ifx font.subpixel then .DRAW_TEXT_SUBPIXEL else .DRAW_TEXT;
+            command.type = render_command_type;
             command.rect = r;
             command.texture_rect = rect_from_point_and_size(
                 cast(f32, glyph_cell_x * font.glyph_atlas_cell_width_in_pixels) / font.glyph_atlas_width_in_pixels,
@@ -585,7 +595,7 @@ _font_layout_and_draw_text :: (font: *Font, text: string,
                 cast(f32, glyph_bitmap_width) / font.glyph_atlas_width_in_pixels,
                 cast(f32, glyph_bitmap_height) / font.glyph_atlas_height_in_pixels,
             );
-            command.texture_id = font.texture_id;
+            command.texture_id = render_texture_id;
             command.color = glyph_color;
         }
 
@@ -929,7 +939,7 @@ maybe_advance_range_index_and_get_containing_range :: (range_index: *s64, ranges
     return result;
 }
 
-// If the 26:6 input is an integer, this keeps it an integer. 
+// If the 26:6 input is an integer, this keeps it an integer.
 multiply_and_round :: inline (fixed_point: s64, multiplier: f32) -> s64 {
     floating_point := cast(f32, fixed_point) * R64; // 26:6 -> float
     floating_point *= multiplier;

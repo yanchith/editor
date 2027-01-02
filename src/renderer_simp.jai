@@ -1,4 +1,5 @@
 renderer_simp_init :: (window: WT.Window_Type) -> success: bool {
+    Simp.prepare_window(window, wanted_msaa = 1);
     Simp.set_render_target(window, .LEFT_HANDED);
 
     // :WindowsVSync
@@ -305,6 +306,8 @@ renderer_simp_draw :: (render_commands: [] Editor.Render_Command) {
             }
         }
     }
+    
+    Simp.immediate_flush();
 }
 
 

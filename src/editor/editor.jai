@@ -816,7 +816,10 @@ init :: (editor: *Editor, platform: Platform, renderer: Renderer, input: Input) 
         want_pixel_height := cast(s32, ceil(FONT_SIZE * input.window_scale_factor));
 
         editor.font_size = FONT_SIZE;
-        editor.font = make_font(font_arena, ttf_regular, ttf_bold, ttf_italic, ttf_bold_italic, TEXTURE_ID_GLYPH_ATLAS, want_pixel_height, FONT_LINE_HEIGHT_MULTIPLIER, true);
+        editor.font = make_font(font_arena,
+                                ttf_regular, ttf_bold, ttf_italic, ttf_bold_italic,
+                                TEXTURE_ID_GLYPH_ATLAS, TEXTURE_ID_GLYPH_ATLAS_SUBPIXEL,
+                                want_pixel_height, FONT_LINE_HEIGHT_MULTIPLIER, true);
     }
 
     input_state_update_on_frame_start(*editor.input_state, input);
@@ -945,6 +948,7 @@ update_and_render :: (editor: *Editor, platform: Platform, renderer: Renderer, i
     // we we add a new type of input, we also have to check here to see if it should cause us to
     // always render the frame.
     wants_this_frame :=
+        editor.is_first_frame ||
         input.window_size != editor.input_state.window_size ||
         input.window_scale_factor != editor.input_state.window_scale_factor ||
         input.frame_requested_by_editor ||
@@ -1988,8 +1992,20 @@ update_and_render :: (editor: *Editor, platform: Platform, renderer: Renderer, i
         renderer.begin_frame(editor.theme.background_color);
         
         if editor.is_first_frame {
-            log("nocheckin texture upload");
-
+            {
+                atlas: [] u8;
+                atlas.count = editor.font.glyph_atlas_subpixel.count * 4;
+                atlas.data  = cast(*u8, editor.font.glyph_atlas_subpixel.data);
+            
+                renderer.create_texture_rgba8unorm(
+                    TEXTURE_ID_GLYPH_ATLAS_SUBPIXEL,
+                    atlas,
+                    editor.font.glyph_atlas_width_in_pixels,
+                    editor.font.glyph_atlas_height_in_pixels,
+                    .NEAREST,
+                );
+            }
+        
             renderer.create_texture_r8unorm(
                 TEXTURE_ID_GLYPH_ATLAS,
                 editor.font.glyph_atlas,
@@ -1997,20 +2013,7 @@ update_and_render :: (editor: *Editor, platform: Platform, renderer: Renderer, i
                 editor.font.glyph_atlas_height_in_pixels,
                 .LINEAR,
             );
-            
-            atlas: [] u8;
-            atlas.count = editor.font.glyph_atlas_subpixel.count * 4;
-            atlas.data  = cast(*u8, editor.font.glyph_atlas_subpixel.data);
-            
-            renderer.create_texture_rgba8unorm(
-                TEXTURE_ID_GLYPH_ATLAS_SUBPIXEL,
-                atlas,
-                editor.font.glyph_atlas_width_in_pixels,
-                editor.font.glyph_atlas_height_in_pixels,
-                .NEAREST,
-            );
         } else if atlas_update_regions.count {
-            log("nocheckin texture update");
             atlas_update_region := irect_union_or_zero(atlas_update_regions);
             
             if editor.font.subpixel {
@@ -2018,13 +2021,12 @@ update_and_render :: (editor: *Editor, platform: Platform, renderer: Renderer, i
                 atlas.count = editor.font.glyph_atlas_subpixel.count * 4;
                 atlas.data  = cast(*u8, editor.font.glyph_atlas_subpixel.data);
 
-                renderer.update_texture_rgba8unorm(TEXTURE_ID_GLYPH_ATLAS, atlas, atlas_update_region);
+                renderer.update_texture_rgba8unorm(TEXTURE_ID_GLYPH_ATLAS_SUBPIXEL, atlas, atlas_update_region);
             } else {
                 renderer.update_texture_r8unorm(TEXTURE_ID_GLYPH_ATLAS, editor.font.glyph_atlas, atlas_update_region);
             }
         }
         
-        log("nocheckin draw");
         renderer.draw(render_commands);
 
         renderer.submit_frame();

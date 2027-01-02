@@ -151,7 +151,7 @@ ENABLE_VULKAN_ON_MACOS :: true; // Only enable for development!
     #import "POSIX";
     #import "macOS";
 
-    // :ModifiedAppKitModule nocheckin update comment
+    // :ModifiedAppKitModule
     //
     // We needed to expose some additional things from AppKit. For this, we had to copy
     // the entirety of the Objective_C module tree locally.
@@ -902,10 +902,11 @@ main :: () {
 
     // TODO(jt): It is nice that we have the Simp fallback renderer, but can we makeVulkan/Metal renderers fail fast(er),
     // so they don't steal startup time if they are going to fail anyway? Vulkan seems to take its sweet time to initialize.
+
     #if OS == .WINDOWS || OS == .LINUX || OS == .MACOS && ENABLE_VULKAN_ON_MACOS {
         if !renderer_initialized {
             log("Initializing Vulkan renderer");
-            
+
             vulkan_arena_procs: Arena_Procs;
             vulkan_arena_procs.page_size    = platform.page_size;
             vulkan_arena_procs.mem_reserve  = platform.mem_reserve;
@@ -913,7 +914,7 @@ main :: () {
             vulkan_arena_procs.mem_commit   = platform.mem_commit;
             vulkan_arena_procs.mem_decommit = platform.mem_decommit;
             vulkan_arena := arena_new(vulkan_arena_procs);
-            
+
             renderer_initialized = renderer_vulkan_init(window, window_width, window_height, vulkan_arena);
             if renderer_initialized {
                 renderer_update                    = renderer_vulkan_update;
@@ -930,10 +931,10 @@ main :: () {
             }
         }
     }
-    
+
     if !renderer_initialized {
         log("Initializing Simp renderer");
-        
+
         renderer_initialized = renderer_simp_init(window);
         if renderer_initialized {
             renderer_update                    = renderer_simp_update;
@@ -948,7 +949,7 @@ main :: () {
             log_error("Failed to initialize Simp renderer");
         }
     }
-    
+
     if !renderer_initialized {
         log_error("Failed to initialize any renderer. Exiting.");
         exit(1);
